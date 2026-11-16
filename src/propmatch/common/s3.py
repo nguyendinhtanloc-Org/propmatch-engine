@@ -1,0 +1,87 @@
+import json
+import uuid
+from typing import Any
+
+import boto3
+from botocore.exceptions import ClientError
+
+from .config import get_settings
+
+_client = None
+
+
+def get_s3_client():
+    global _client
+    if _client is None:
+        s = get_settings()
+        _client = boto3.client(
+            "s3",
+            endpoint_url=s.s3_endpoint,
+            aws_access_key_id=s.s3_access_key,
+            aws_secret_access_key=s.s3_secret_key,
+            region_name=s.aws_region,
+        )
+    return _client
+
+
+def ensure_bucket_exists(bucket_name: str | None = None) -> None:
+    """Tự động kiểm tra và tạo bucket nếu chưa có."""
+    s = get_settings()
+    bucket = bucket_name or s.s3_bucket
+    client = get_s3_client()
+    try:
+        client.head_bucket(Bucket=bucket)
+    except ClientError:
+        try:
+            client.create_bucket(Bucket=bucket)
+        except Exception as e:
+            # Nếu bucket đã tồn tại hoặc đang khởi tạo
+            pass
+
+
+def put_object(key: str, body: bytes | str) -> None:
+    s = get_settings()
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    get_s3_client().put_object(Bucket=s.s3_bucket, Key=key, Body=body)
+
+
+def put_json(key: str, data: Any) -> None:
+    body = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    put_object(key, body)
+
+
+def put_atomic(key: str, body: bytes | str) -> None:
+    """Ghi key tạm rồi copy sang key đích (tương đương atomic rename)."""
+    s = get_settings()
+    tmp_key = f"{key}.tmp-{uuid.uuid4().hex[:8]}"
+    client = get_s3_client()
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    client.put_object(Bucket=s.s3_bucket, Key=tmp_key, Body=body)
+    client.copy_object(
+        Bucket=s.s3_bucket, Key=key, CopySource={"Bucket": s.s3_bucket, "Key": tmp_key}
+    )
+    client.delete_object(Bucket=s.s3_bucket, Key=tmp_key)
+
+
+def get_object(key: str) -> bytes:
+    s = get_settings()
+    return get_s3_client().get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
+
+
+def get_json(key: str) -> Any:
+    return json.loads(get_object(key).decode("utf-8"))
+
+
+def list_objects(prefix: str) -> list[str]:
+    """Liệt kê danh sách các object keys theo prefix."""
+    s = get_settings()
+    client = get_s3_client()
+    paginator = client.get_paginator("list_objects_v2")
+    keys = []
+    for page in paginator.paginate(Bucket=s.s3_bucket, Prefix=prefix):
+        if "Contents" in page:
+            for obj in page["Contents"]:
+                keys.append(obj["Key"])
+    return keys
