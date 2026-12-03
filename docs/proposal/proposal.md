@@ -1,7 +1,6 @@
 # PROPOSAL: Real Estate Listing Intelligence Platform
 ## (Modern Local Lakehouse Edition)
 
-**Phiên bản 4.1 (Final Production Specification) — Solo, 8 tuần, chi phí hạ tầng $0**  
 **Đặc tả kỹ thuật mức Production-Ready: MinIO + GeoParquet + DuckDB Spatial + Polars + dbt-duckdb**
 
 Tên đề tài: **Hệ thống Lakehouse hợp nhất thực thể đa nguồn, chấm điểm rủi ro tin đăng và phân tích giá rao bất động sản theo không gian.**

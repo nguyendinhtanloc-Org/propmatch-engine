@@ -14,7 +14,7 @@ Mục tiêu: `docker compose up` chạy được cụm MinIO + ETL container (Du
 ### Hạ tầng Lakehouse
 - [ ] `infra/docker/Dockerfile.etl` - base python:3.12-slim, cài polars, duckdb, pyarrow, boto3, httpx, lxml
 - [ ] `infra/docker/Dockerfile.dbt` - base python:3.12-slim, cài dbt-duckdb
-- [ ] `src/requirements.txt` - ghim phiên bản (polars, duckdb, pyarrow, boto3, pydantic, httpx, lxml, networkx, scipy, scikit-learn)
+- [ ] `requirements.txt` - ghim phiên bản (polars, duckdb, pyarrow, boto3, pydantic, httpx, lxml, networkx, scipy, scikit-learn)
 - [ ] `infra/docker/docker-compose.yml` - cụm MinIO, ETL, dbt, Jupyter, Metabase (không cần PostgreSQL)
 - [ ] `src/propmatch/common/config.py` - đọc env MinIO/S3, pydantic settings
 - [ ] `src/propmatch/common/logging.py` - structured JSON logging
