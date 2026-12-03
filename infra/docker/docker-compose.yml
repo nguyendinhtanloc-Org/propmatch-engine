@@ -2,7 +2,7 @@ name: propmatch
 
 services:
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
@@ -17,19 +17,6 @@ services:
       interval: 5s
       retries: 10
 
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      /usr/bin/mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-minioadmin} ${S3_SECRET_KEY:-minioadmin};
-      /usr/bin/mc mb --ignore-existing local/${S3_BUCKET:-propmatch};
-      /usr/bin/mc anonymous set download local/${S3_BUCKET:-propmatch};
-      exit 0;
-      "
-
   etl:
     build:
       context: ../..
@@ -42,11 +29,10 @@ services:
       - ../../notebooks:/app/notebooks
       - ../../reports:/app/reports
       - ../../config:/app/config
+      - ../../tests:/app/tests
     depends_on:
       minio:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
     command: ["sleep", "infinity"]
 
   dbt:
@@ -62,24 +48,6 @@ services:
       minio:
         condition: service_healthy
     command: ["sleep", "infinity"]
-
-  jupyter:
-    build:
-      context: ../..
-      dockerfile: infra/docker/Dockerfile.etl
-    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --NotebookApp.token=''
-    env_file:
-      - ../../.env
-    volumes:
-      - ../../notebooks:/app/notebooks
-      - ../../data:/app/data
-      - ../../src:/app/src
-      - ../../reports:/app/reports
-    ports:
-      - "8888:8888"
-    depends_on:
-      minio:
-        condition: service_healthy
 
 volumes:
   minio_data:

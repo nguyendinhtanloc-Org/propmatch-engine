@@ -39,4 +39,4 @@ Không dùng Makefile — chạy lệnh Python trực tiếp, Dockerfile ở `in
 
 ## Yêu cầu
 
-Docker và Docker Compose. Dependency Python ghim trong `src/requirements.txt` (đã cài sẵn trong image `etl`).
+Docker và Docker Compose. Dependency Python ghim trong `requirements.txt` (đã cài sẵn trong image `etl`).
