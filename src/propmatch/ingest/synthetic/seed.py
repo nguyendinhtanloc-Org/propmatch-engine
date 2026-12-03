@@ -102,7 +102,7 @@ def generate_seed_dataset(n_canonical: int = 250, duplicate_prob: float = 0.8) -
     listings = []
 
     for idx in range(n_canonical):
-        canonical_uuid = str(uuid.uuid4())
+        canonical_uuid = str(uuid.UUID(int=random.getrandbits(128)))
         loc = random.choice(LOCATIONS)
         street = random.choice(loc["streets"])
         template = random.choice(PROPERTY_TEMPLATES)
