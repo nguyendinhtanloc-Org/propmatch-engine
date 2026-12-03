@@ -25,18 +25,24 @@ def get_s3_client():
 
 
 def ensure_bucket_exists(bucket_name: str | None = None) -> None:
-    """Tự động kiểm tra và tạo bucket nếu chưa có."""
-    s = get_settings()
-    bucket = bucket_name or s.s3_bucket
+    """Kiểm tra và tạo bucket nếu chưa tồn tại."""
+    settings = get_settings()
+    bucket = bucket_name or settings.s3_bucket
     client = get_s3_client()
+
     try:
         client.head_bucket(Bucket=bucket)
-    except ClientError:
-        try:
-            client.create_bucket(Bucket=bucket)
-        except Exception as e:
-            # Nếu bucket đã tồn tại hoặc đang khởi tạo
-            pass
+        return
+
+    except ClientError as e:
+        status_code = e.response.get("ResponseMetadata", {}).get(
+            "HTTPStatusCode"
+        )
+
+        if status_code != 404:
+            raise
+
+    client.create_bucket(Bucket=bucket)
 
 
 def put_object(key: str, body: bytes | str) -> None:
