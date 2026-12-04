@@ -1,0 +1,41 @@
+import argparse
+import json
+import logging
+
+from propmatch.common.logging import setup_logging
+from propmatch.ingest.crawler import SOURCES, crawl_source
+from propmatch.silver.writer import build_silver_from_raw
+
+logger = logging.getLogger("propmatch.pipeline")
+
+
+def run_raw(source: str, max_pages: int, resume: bool) -> list[dict]:
+    targets = list(SOURCES) if source == "all" else [source]
+    return [crawl_source(src, max_pages=max_pages, resume=resume) for src in targets]
+
+
+def main() -> None:
+    setup_logging()
+    parser = argparse.ArgumentParser(description="propmatch-engine Lakehouse pipeline")
+    parser.add_argument("--stage", choices=["raw", "silver", "full"], default="full")
+    parser.add_argument("--source", choices=["all", *SOURCES.keys()], default="all")
+    parser.add_argument("--max-pages", type=int, default=3)
+    parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--replay-from-raw", action="store_true", help="Tái tạo Silver từ Raw không cần crawl mạng")
+    args = parser.parse_args()
+
+    result: dict = {}
+    if args.replay_from_raw or args.stage == "silver":
+        result["silver"] = build_silver_from_raw()
+    elif args.stage == "raw":
+        result["raw"] = run_raw(args.source, args.max_pages, resume=not args.no_resume)
+    else:  # full (tính tới hết Tuần 2: raw -> silver; Tuần 3-6 nối thêm er -> gold -> risk)
+        result["raw"] = run_raw(args.source, args.max_pages, resume=not args.no_resume)
+        result["silver"] = build_silver_from_raw()
+
+    logger.info("Pipeline completed")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
