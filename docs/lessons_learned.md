@@ -92,7 +92,14 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
   - Tập Human $H$ (ngưỡng `0.82`): **Precision = `100%` (0 FP), Recall = `61.90%`, F1 = `0.7647`**.
 - **Nguyên tắc tránh lặp**: Khi sửa logic ở 1 tầng (`similarity.py`), luôn chạy kiểm chứng lại trên **cả tập thật ($H$) lẫn tập synthetic ($S$)** để phát hiện ngay trường thiếu mapping giữa các tầng.
 
+### 3.4 Cột dạng danh sách (`list[str]`) đọc từ Parquet thành `numpy.ndarray` gây `ValueError: truth value is ambiguous`
+- **Giai đoạn**: Tuần 5 (`er/gold_writer.py` ↔ `er/similarity.py`).
+- **Biểu hiện**: `ValueError: The truth value of an array with more than one element is ambiguous` tại `set(rec_a.get("image_hashes") or [])` khi `gold_writer.py` đọc Silver từ `geopandas.read_parquet()`.
+- **Nguyên nhân**: PyArrow/Pandas chuyển cột list của Parquet (`image_hashes`, `image_urls`) thành `numpy.ndarray`; toán tử `or []` gọi `bool(ndarray)` nên bị ném lỗi khi mảng có `>= 2` phần tử.
+- **Khắc phục**: Khi chuyển `GeoDataFrame.to_dict(orient="records")` sang dict thuần Python trong `gold_writer.py`, ép mọi giá trị có `.tolist()` về Python `list` trước khi đưa vào tầng ER.
+- **Kết quả sau kiểm chứng**: `gold_writer.py` chạy ~2 giây trên `1.529` bản ghi Silver → `1.170` thực thể chuẩn (`1.445` quan sát Gold + `28` cụm / `84` quan sát trong `review_queue`, tổng khớp `1.529`), 2 lần chạy trùng khớp 100% `logical_checksums`.
+
 ---
 
-*Cập nhật lần cuối: `2026-12-08` (hết Tuần 4). Tiếp tục bổ sung khi sang Tuần 5–8.*
+*Cập nhật lần cuối: `2026-12-09` (Tuần 5). Tiếp tục bổ sung khi sang Tuần 6–8.*
 

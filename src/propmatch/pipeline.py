@@ -5,6 +5,7 @@ import logging
 from propmatch.common.logging import setup_logging
 from propmatch.ingest.crawler import SOURCES, crawl_source
 from propmatch.silver.writer import build_silver_from_raw
+from propmatch.er.gold_writer import build_gold_from_silver
 
 logger = logging.getLogger("propmatch.pipeline")
 
@@ -25,13 +26,19 @@ def main() -> None:
     args = parser.parse_args()
 
     result: dict = {}
-    if args.replay_from_raw or args.stage == "silver":
+    if args.replay_from_raw:
         result["silver"] = build_silver_from_raw()
+        result["gold"] = build_gold_from_silver()
+    elif args.stage == "silver":
+        result["silver"] = build_silver_from_raw()
+    elif args.stage == "gold":
+        result["gold"] = build_gold_from_silver()
     elif args.stage == "raw":
         result["raw"] = run_raw(args.source, args.max_pages, resume=not args.no_resume)
-    else:  # full (tính tới hết Tuần 2: raw -> silver; Tuần 3-6 nối thêm er -> gold -> risk)
+    else:  # full
         result["raw"] = run_raw(args.source, args.max_pages, resume=not args.no_resume)
         result["silver"] = build_silver_from_raw()
+        result["gold"] = build_gold_from_silver()
 
     logger.info("Pipeline completed")
     print(json.dumps(result, indent=2, ensure_ascii=False))
