@@ -58,6 +58,7 @@ def transform_raw_record(raw: dict, raw_line: str) -> SilverObservation:
         longitude=lon,
         geo_confidence=geo_conf,
         image_urls=raw.get("image_urls") or [],
+        image_hashes=raw.get("image_hashes") or [],
         raw_payload_hash=raw_hash,
     )
 

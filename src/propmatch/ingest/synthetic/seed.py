@@ -118,6 +118,7 @@ def generate_seed_dataset(n_canonical: int = 250, duplicate_prob: float = 0.8) -
         mock_images = [
             f"https://img.propmatch.internal/res/{idx}_{i}.jpg" for i in range(random.randint(2, 5))
         ]
+        mock_hashes = [f"phash_{idx}_{i}" for i in range(len(mock_images))]
 
         # 1. Bản ghi gốc (Source A)
         primary_source = random.choice(SOURCES)
@@ -143,6 +144,7 @@ def generate_seed_dataset(n_canonical: int = 250, duplicate_prob: float = 0.8) -
             "latitude": base_lat,
             "longitude": base_lon,
             "image_urls": mock_images,
+            "image_hashes": mock_hashes,
             "description": base_desc,
             "crawled_at": now_iso,
         }
@@ -177,6 +179,7 @@ def generate_seed_dataset(n_canonical: int = 250, duplicate_prob: float = 0.8) -
                     "latitude": dup_lat,
                     "longitude": dup_lon,
                     "image_urls": perturb_images(mock_images),
+                    "image_hashes": perturb_images(mock_hashes),
                     "description": perturb_description(base_title, base_desc),
                     "crawled_at": now_iso,
                 }
