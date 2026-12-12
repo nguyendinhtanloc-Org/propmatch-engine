@@ -1,6 +1,6 @@
 # Engineering Troubleshooting & Lessons Learned (`propmatch-engine`)
 
-Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** trong quá trình xây dựng hệ thống (Tuần 1 → Tuần 4), kèm nguyên nhân gốc, tác động và cách khắc phục để tránh lặp lại và làm tư liệu bảo vệ đồ án.
+Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** trong quá trình xây dựng hệ thống (Tuần 1 → Tuần 5), kèm nguyên nhân gốc, tác động và cách khắc phục để tránh lặp lại và làm tư liệu bảo vệ đồ án.
 
 ---
 
@@ -24,6 +24,14 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
 - **Nguyên nhân**: Cờ `-v` xóa luôn named volume `minio_data`.
 - **Tác động**: Mất toàn bộ file đã đẩy lên MinIO (`raw/`, `silver/`) phải đẩy lại từ đầu.
 - **Khắc phục**: Khi tắt cụm thường ngày chỉ dùng `docker compose down` (không thêm `-v`) hoặc `docker compose stop` / `start`.
+
+### 1.4 Lệch credentials MinIO giữa `minio` và `etl` gây `403 Forbidden`
+- **Giai đoạn**: Tuần 5 (Infra / Integration Test).
+- **Biểu hiện**: `botocore.exceptions.ClientError: An error occurred (403) when calling the HeadBucket operation: Forbidden` tại `s3.ensure_bucket_exists()`.
+- **Nguyên nhân**: Trong `infra/docker/docker-compose.yml`, service `minio` dùng biến nội suy `${S3_ACCESS_KEY:-minioadmin}` (Docker Compose chỉ đọc `.env` cùng thư mục `infra/docker/`, không có nên fallback về `minioadmin/minioadmin`), trong khi service `etl` dùng `env_file: ../../.env` (đọc `admin/admin` từ `.env` gốc — ngoài ra MinIO cũng yêu cầu password tối thiểu 8 ký tự).
+- **Tác động**: Mọi lệnh S3/integration test trong `etl` đều fail `403 Forbidden` dù MinIO vẫn healthy.
+- **Khắc phục**: Đồng bộ `S3_ACCESS_KEY=minioadmin`, `S3_SECRET_KEY=minioadmin` trong `.env` khớp với `minio` rồi chạy `docker compose up -d etl` để nạp lại env.
+- **Nguyên tắc tránh lặp**: Giữ thống nhất một nguồn credentials giữa server (`minio`) và client (`etl`), không trộn `${VAR:-default}` với `env_file` trỏ sang file khác nếu không truyền `--env-file`.
 
 ---
 
@@ -99,7 +107,14 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
 - **Khắc phục**: Khi chuyển `GeoDataFrame.to_dict(orient="records")` sang dict thuần Python trong `gold_writer.py`, ép mọi giá trị có `.tolist()` về Python `list` trước khi đưa vào tầng ER.
 - **Kết quả sau kiểm chứng**: `gold_writer.py` chạy ~2 giây trên `1.529` bản ghi Silver → `1.170` thực thể chuẩn (`1.445` quan sát Gold + `28` cụm / `84` quan sát trong `review_queue`, tổng khớp `1.529`), 2 lần chạy trùng khớp 100% `logical_checksums`.
 
+### 3.5 Thiếu `"gold"` trong `argparse` `choices` của `pipeline.py` (CLI mismatch)
+- **Giai đoạn**: Tuần 5 (`pipeline.py`).
+- **Biểu hiện**: Chạy `python -m propmatch.pipeline --stage gold` bị `argparse` báo lỗi `invalid choice: 'gold'`, mặc dù bên dưới đã có nhánh `elif args.stage == "gold":`.
+- **Nguyên nhân**: Khi nối `build_gold_from_silver()` vào `pipeline.py`, đã thêm nhánh `elif` nhưng quên cập nhật danh sách `choices=["raw", "silver", "full"]`.
+- **Khắc phục**: Bổ sung `"gold"` vào `choices=["raw", "silver", "gold", "full"]`, kiểm chứng bằng `--help` và chạy thực tế `--stage gold` cùng kill-test (`tests/integration/test_gold_kill_test.py`) + audit (`reports/week5_gold_audit.json`, `gate_passed: true`).
+- **Nguyên tắc tránh lặp**: Mỗi khi thêm stage hoặc flag mới vào CLI, luôn kiểm chứng trực tiếp qua lệnh CLI (`--help` + chạy thật) thay vì chỉ test hàm nội bộ.
+
 ---
 
-*Cập nhật lần cuối: `2026-12-09` (Tuần 5). Tiếp tục bổ sung khi sang Tuần 6–8.*
+*Cập nhật lần cuối: `2026-12-13` (Hoàn tất Tuần 5). Tiếp tục bổ sung khi sang Tuần 6–8.*
 

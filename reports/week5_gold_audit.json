@@ -1,0 +1,18 @@
+{
+  "gate": "Week 5 - Gold Clustering & Atomic Promotion Audit",
+  "silver_rows": 556,
+  "gold_canonical_rows": 221,
+  "gold_fact_observations": 474,
+  "review_queue_clusters": 27,
+  "review_queue_observations": 82,
+  "row_conservation_ok": true,
+  "intra_cluster_hard_violations": 0,
+  "intra_cluster_dist_gt_500m": 0,
+  "staging_leftovers": 0,
+  "duckdb_spatial_readable": true,
+  "logical_checksums": {
+    "dim_canonical_listing": "e8a202eed9283e509bc2392c1984dc045259cfc55e3137bf576c550e80d08cba",
+    "fact_observation": "6d0f4b043fc80dc8f30c39533716158fa9e966ef2fe158de7ca704d27ac19128"
+  },
+  "gate_passed": true
+}

@@ -18,7 +18,7 @@ def run_raw(source: str, max_pages: int, resume: bool) -> list[dict]:
 def main() -> None:
     setup_logging()
     parser = argparse.ArgumentParser(description="propmatch-engine Lakehouse pipeline")
-    parser.add_argument("--stage", choices=["raw", "silver", "full"], default="full")
+    parser.add_argument("--stage", choices=["raw", "silver", "gold", "full"], default="full")
     parser.add_argument("--source", choices=["all", *SOURCES.keys()], default="all")
     parser.add_argument("--max-pages", type=int, default=3)
     parser.add_argument("--no-resume", action="store_true")

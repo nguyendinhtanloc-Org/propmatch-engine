@@ -12,57 +12,57 @@ Kiến trúc: **MinIO (S3) + GeoParquet + DuckDB Spatial + Polars + dbt-duckdb**
 Mục tiêu: `docker compose up` chạy được cụm MinIO + ETL container (DuckDB Spatial, Polars), và biết dữ liệu thật có khả thi không.
 
 ### Hạ tầng Lakehouse
-- [ ] `infra/docker/Dockerfile.etl` - base python:3.12-slim, cài polars, duckdb, pyarrow, boto3, httpx, lxml
-- [ ] `infra/docker/Dockerfile.dbt` - base python:3.12-slim, cài dbt-duckdb
-- [ ] `requirements.txt` - ghim phiên bản (polars, duckdb, pyarrow, boto3, pydantic, httpx, lxml, networkx, scipy, scikit-learn)
-- [ ] `infra/docker/docker-compose.yml` - cụm MinIO, ETL, dbt, Jupyter, Metabase (không cần PostgreSQL)
-- [ ] `src/propmatch/common/config.py` - đọc env MinIO/S3, pydantic settings
-- [ ] `src/propmatch/common/logging.py` - structured JSON logging
-- [ ] `src/propmatch/common/s3.py` - MinIO client (boto3 / pyarrow s3fs)
-- [ ] `.env` - cấu hình MinIO S3 credentials
-- [ ] Chạy `docker compose up -d` (từ `infra/docker/`), MinIO bucket `propmatch` active, DuckDB nạp extension `spatial` thành công
+- [x] `infra/docker/Dockerfile.etl` - base python:3.12-slim, cài polars, duckdb, pyarrow, boto3, httpx, lxml
+- [x] `infra/docker/Dockerfile.dbt` - base python:3.12-slim, cài dbt-duckdb
+- [x] `requirements.txt` - ghim phiên bản (polars, duckdb, pyarrow, boto3, pydantic, httpx, lxml, networkx, scipy, scikit-learn)
+- [x] `infra/docker/docker-compose.yml` - cụm MinIO, ETL, dbt, Jupyter, Metabase (không cần PostgreSQL)
+- [x] `src/propmatch/common/config.py` - đọc env MinIO/S3, pydantic settings
+- [x] `src/propmatch/common/logging.py` - structured JSON logging
+- [x] `src/propmatch/common/s3.py` - MinIO client (boto3 / pyarrow s3fs)
+- [x] `.env` - cấu hình MinIO S3 credentials
+- [x] Chạy `docker compose up -d` (từ `infra/docker/`), MinIO bucket `propmatch` active, DuckDB nạp extension `spatial` thành công
 
 ### Khảo sát nguồn dữ liệu & Fallback Seed
-- [ ] Liệt kê 2-3 sàn BĐS VN ứng viên (Chot.vn, BDS.com.vn)
-- [ ] Đọc ToS / robots.txt từng sàn
-- [ ] Crawl thử 1 trang listing mỗi sàn, lưu HTML gốc vào `data/raw/_probe/`
-- [ ] Đánh giá: có chặn Cloudflare/DataDome không, cấu trúc HTML có ổn định không
-- [ ] Viết module `src/propmatch/ingest/synthetic/seed.py` - sinh 500 tin mẫu chuẩn kèm 7 loại nhiễu có kiểm soát (bảo hiểm dự án)
-- [ ] Viết parser tối thiểu cho 1 sàn, trích được: id, tiêu đề, giá, diện tích, địa chỉ, loại hình, ảnh
+- [x] Liệt kê 2-3 sàn BĐS VN ứng viên (Chot.vn, BDS.com.vn)
+- [x] Đọc ToS / robots.txt từng sàn
+- [x] Crawl thử 1 trang listing mỗi sàn, lưu HTML gốc vào `data/raw/_probe/`
+- [x] Đánh giá: có chặn Cloudflare/DataDome không, cấu trúc HTML có ổn định không
+- [x] Viết module `src/propmatch/ingest/synthetic/seed.py` - sinh 500 tin mẫu chuẩn kèm 7 loại nhiễu có kiểm soát (bảo hiểm dự án)
+- [x] Viết parser tối thiểu cho 1 sàn, trích được: id, tiêu đề, giá, diện tích, địa chỉ, loại hình, ảnh
 
 ### Feasibility gate
 Lấy mẫu 200 tin / sàn, đếm coverage:
-- [ ] price coverage >= 70%
-- [ ] area coverage >= 70%
-- [ ] property type >= 85%
-- [ ] address coverage >= 60%
-- [ ] usable geolocation >= 40%
-- [ ] image availability >= 40%
-- [ ] joint coverage >= 40%
-- [ ] `street_norm` rỗng <= 30% (nếu > 30%, Pass 2 vô dụng - phải ghi caveat)
+- [x] price coverage >= 70%
+- [x] area coverage >= 70%
+- [x] property type >= 85%
+- [x] address coverage >= 60%
+- [x] usable geolocation >= 40%
+- [x] image availability >= 40%
+- [x] joint coverage >= 40%
+- [x] `street_norm` rỗng <= 30% (nếu > 30%, Pass 2 vô dụng - phải ghi caveat)
 
 **GATE:** nếu FAIL -> chuyển 80% sức lực sang synthetic seed, ghi rõ giới hạn trong báo cáo.
 
 ### Tuần 1 xong khi
-- [ ] `docker compose up -d` chạy, MinIO sẵn sàng, DuckDB Spatial query được
-- [ ] Có ít nhất 200 tin thật hoặc 500 tin synthetic seed trong MinIO `s3://propmatch/raw/`
-- [ ] Bảng feasibility có số liệu thật
+- [x] `docker compose up -d` chạy, MinIO sẵn sàng, DuckDB Spatial query được
+- [x] Có ít nhất 200 tin thật hoặc 500 tin synthetic seed trong MinIO `s3://propmatch/raw/`
+- [x] Bảng feasibility có số liệu thật
 
 ---
 
 ## TUẦN 2 - RAW, SILVER GEOPARQUET, IDEMPOTENCY, CHECKPOINT
 
-- [ ] `src/propmatch/ingest/crawler.py` - rate limit 1 req/2s, rotate UA, retry 3 lần backoff
-- [ ] `src/propmatch/ingest/checkpoint.py` - ghi MinIO atomic (file tạm -> copy rename), SHA256
-- [ ] `src/propmatch/ingest/state.py` - quản lý trạng thái tin, grace period 72h
-- [ ] `src/propmatch/silver/price.py` - chuẩn hoá về `price_vnd_per_month`, flags `price_normalization_ok`, `price_period_suspect`
-- [ ] `src/propmatch/silver/address.py` - chuẩn hoá địa chỉ, tách `street_norm`
-- [ ] `src/propmatch/silver/geo.py` - validate toạ độ, phân cấp `geo_confidence`
-- [ ] `src/propmatch/silver/writer.py` - ghi GeoParquet trực tiếp ra `s3://propmatch/silver/observations.parquet`
-- [ ] `src/propmatch/silver/dead_letter.py` - ghi các bản ghi parse fail vào `s3://propmatch/dead_letter/`
-- [ ] `src/propmatch/pipeline.py` - orchestrator, `--stage` flag
-- [ ] Test: kill crawler giữa chừng -> resume không crawl lại
-- [ ] Test: idempotency - chạy 2 lần cùng batch, số dòng và checksum file Parquet không đổi
+- [x] `src/propmatch/ingest/crawler.py` - rate limit 1 req/2s, rotate UA, retry 3 lần backoff
+- [x] `src/propmatch/ingest/checkpoint.py` - ghi MinIO atomic (file tạm -> copy rename), SHA256
+- [x] `src/propmatch/ingest/state.py` - quản lý trạng thái tin, grace period 72h
+- [x] `src/propmatch/silver/price.py` - chuẩn hoá về `price_vnd_per_month`, flags `price_normalization_ok`, `price_period_suspect`
+- [x] `src/propmatch/silver/address.py` - chuẩn hoá địa chỉ, tách `street_norm`
+- [x] `src/propmatch/silver/geo.py` - validate toạ độ, phân cấp `geo_confidence`
+- [x] `src/propmatch/silver/writer.py` - ghi GeoParquet trực tiếp ra `s3://propmatch/silver/observations.parquet`
+- [x] `src/propmatch/silver/dead_letter.py` - ghi các bản ghi parse fail vào `s3://propmatch/dead_letter/`
+- [x] `src/propmatch/pipeline.py` - orchestrator, `--stage` flag
+- [x] Test: kill crawler giữa chừng -> resume không crawl lại
+- [x] Test: idempotency - chạy 2 lần cùng batch, số dòng và checksum file Parquet không đổi
 
 **GATE:** Raw replay OK, Silver GeoParquet query được bằng DuckDB Spatial, Dead-letter ghi đúng lỗi.
 
@@ -70,13 +70,13 @@ Lấy mẫu 200 tin / sàn, đếm coverage:
 
 ## TUẦN 3 - MULTI-PASS BLOCKING TRÊN LAKEHOUSE
 
-- [ ] `src/propmatch/er/buckets.py` - area bucket 5 mức, price bucket 5 mức, overlap 1 bucket
-- [ ] `src/propmatch/er/blocking.py` - 3 pass Union (OR) sử dụng Polars / DuckDB
-- [ ] Canonical pair dedup `(min_id, max_id)`, loại self-pair
-- [ ] Sub-block limiting: chia đệ quy theo price -> area -> street, ngưỡng 1.000 bản ghi
-- [ ] Log mỗi batch: n_raw_union, n_unique_pairs, dedup_ratio, n_blocks_subdivided, n_pairs_dropped
-- [ ] Test biên bucket: 29 vs 30.5 m2, 4.9 vs 5.1 triệu - KHÔNG bị loại
-- [ ] Đo candidate recall trên tập Synthetic $S$
+- [x] `src/propmatch/er/buckets.py` - area bucket 5 mức, price bucket 5 mức, overlap 1 bucket
+- [x] `src/propmatch/er/blocking.py` - 3 pass Union (OR) sử dụng Polars / DuckDB
+- [x] Canonical pair dedup `(min_id, max_id)`, loại self-pair
+- [x] Sub-block limiting: chia đệ quy theo price -> area -> street, ngưỡng 1.000 bản ghi
+- [x] Log mỗi batch: n_raw_union, n_unique_pairs, dedup_ratio, n_blocks_subdivided, n_pairs_dropped
+- [x] Test biên bucket: 29 vs 30.5 m2, 4.9 vs 5.1 triệu - KHÔNG bị loại
+- [x] Đo candidate recall trên tập Synthetic $S$
 
 **GATE:** candidate recall >= 85% trên tập S, boundary test pass, dedup_ratio <= 35%.
 
@@ -84,12 +84,12 @@ Lấy mẫu 200 tin / sàn, đếm coverage:
 
 ## TUẦN 4 - SIMILARITY & GÁN NHÃN GROUND TRUTH
 
-- [ ] `src/propmatch/er/similarity.py` - công thức F(A,B), mẫu số động
-- [ ] 4 features: text title/desc, area, geo distance decay, pHash
-- [ ] Minimum evidence: sum w >= 0.50 và |F| >= 2
-- [ ] `src/propmatch/er/conflicts.py` - phân loại hard / soft / same building (quy tắc 100m, 500m)
-- [ ] `notebooks/labeling/` - Jupyter + ipywidgets gán nhãn tập Human $H$ (Match, Non-match, Uncertain)
-- [ ] Gán nhãn 120-150 cặp trên dữ liệu thật (tập H)
+- [x] `src/propmatch/er/similarity.py` - công thức F(A,B), mẫu số động
+- [x] 4 features: text title/desc, area, geo distance decay, pHash
+- [x] Minimum evidence: sum w >= 0.50 và |F| >= 2
+- [x] `src/propmatch/er/conflicts.py` - phân loại hard / soft / same building (quy tắc 100m, 500m)
+- [x] `notebooks/labeling/` - Jupyter + ipywidgets gán nhãn tập Human $H$ (Match, Non-match, Uncertain)
+- [x] Gán nhãn 120-150 cặp trên dữ liệu thật (tập H)
 
 **GATE:** Pilot Gate - >= 30 match, >= 30 non-match, >= 15 cluster trong tập H.
 
@@ -97,12 +97,12 @@ Lấy mẫu 200 tin / sàn, đếm coverage:
 
 ## TUẦN 5 - CLUSTERING REFINEMENT & TẦNG GOLD PARQUET
 
-- [ ] `src/propmatch/er/clustering.py` - đồ thị tương đồng, connected components
-- [ ] Conflict-driven refinement: quét phát hiện hard conflict, gỡ cạnh yếu nhất
-- [ ] Component > 10 hoặc còn unresolved soft conflict -> xuất ra `s3://propmatch/review_queue/`
-- [ ] Materialize Gold GeoParquet: `dim_canonical_listing.parquet`, `fact_observation.parquet`, `dim_ward.parquet`
-- [ ] Atomic Directory Promotion: ghi vào `_staging_<uuid>/`, validate checksum/row count, promote sang `gold/`
-- [ ] Kill-test: kill tiến trình khi đang ghi -> dữ liệu Gold cũ nguyên vẹn, không corrupt
+- [x] `src/propmatch/er/clustering.py` - đồ thị tương đồng, connected components
+- [x] Conflict-driven refinement: quét phát hiện hard conflict, gỡ cạnh yếu nhất
+- [x] Component > 10 hoặc còn unresolved soft conflict -> xuất ra `s3://propmatch/review_queue/`
+- [x] Materialize Gold GeoParquet: `dim_canonical_listing.parquet`, `fact_observation.parquet`, `dim_ward.parquet`
+- [x] Atomic Directory Promotion: ghi vào `_staging_<uuid>/`, validate checksum/row count, promote sang `gold/`
+- [x] Kill-test: kill tiến trình khi đang ghi -> dữ liệu Gold cũ nguyên vẹn, không corrupt
 
 **GATE:** zero false merge trong Gold, review_queue lưu vết đầy đủ.
 
