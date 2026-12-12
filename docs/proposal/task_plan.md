@@ -1,9 +1,10 @@
-# KẾ HOẠCH THỰC THI - 8 TUẦN (MODERN LAKEHOUSE EDITION)
+# KẾ HOẠCH THỰC THI - 10 TUẦN (PRODUCTION LAKEHOUSE EDITION — v5.0)
 
 Checklist làm việc cho đồ án DE `propmatch-engine`. Mỗi tuần có **cổng kiểm tra** (gate) -
 không sang tuần sau nếu chưa đạt. Dùng `[ ]` để tick.
 
-Kiến trúc: **MinIO (S3) + GeoParquet + DuckDB Spatial + Polars + dbt-duckdb** ($0 Cloud Cost).
+Kiến trúc v5.0: **MinIO (Versioning + Host Backup) + Redpanda + Apache Iceberg + DuckDB Spatial + Polars + dbt-duckdb + Dagster** (\$0 Cloud Cost).
+Nguồn sự thật: `docs/proposal/proposal.md`.
 
 ---
 
@@ -108,76 +109,85 @@ Lấy mẫu 200 tin / sàn, đếm coverage:
 
 ---
 
-## TUẦN 6 - SPATIAL ANALYTICS & RISK SCORING (DUCKDB SPATIAL)
+## TUẦN 6 - RAW HARDENING (VERSIONING + BACKUP) & MULTI-STREAM REDPANDA
 
-- [ ] `src/propmatch/risk/scoring.py` - robust z-score / IQR theo nhóm (property_type x ward x area x month)
-- [ ] Nhóm < 20 mẫu -> gắn `risk_score_fallback = true`
-- [ ] `dbt/models/marts/` - dbt-duckdb spatial joins, tổng hợp giá theo phường
-- [ ] Dashboard Metabase: kết nối DuckDB, trực quan hoá heatmap giá và phân bố risk score
+Mục tiêu: Chống mất dữ liệu Raw khi lỗi Docker volume và xử lý an toàn nhiều luồng producer đổ dữ liệu song song.
 
-**GATE:** dashboard chạy, truy vấn không gian DuckDB Spatial phản hồi < 1 giây.
+### Raw Versioning & Host Cold Backup
+- [ ] Bật **MinIO Bucket Versioning** trong `ensure_bucket_exists()` (`put_bucket_versioning`) cho bucket `propmatch`
+- [ ] Chuẩn hoá đường dẫn Raw append-only theo partition: `raw/source={source}/dt={YYYY-MM-DD}/batch_{uuid}.jsonl` (tương thích ngược với file `raw/*.jsonl` cũ)
+- [ ] Viết module `src/propmatch/common/backup.py` (CLI `--backup` / `--restore`): đồng bộ toàn bộ `s3://propmatch/raw/` ra thư mục host `./backups/raw/` (ngoài Docker volume `minio_data`, thêm `backups/` vào `.gitignore`)
+- [ ] Test Disaster Recovery: backup `raw/` -> xoá trắng dữ liệu trong MinIO -> restore từ `./backups/raw/` -> checksum SHA-256 khớp 100%
 
----
+### Multi-Stream Ingestion với Redpanda (Kafka-compatible)
+- [ ] Thêm service `redpanda` (single-node nhẹ, không ZooKeeper) vào `infra/docker/docker-compose.yml` + topic `listings.raw` và `listings.dlq`
+- [ ] Viết `src/propmatch/ingest/queue.py` (Producer đẩy sự kiện có `event_id` + `source_name`, Consumer đọc micro-batch ghi append-only lên MinIO Raw)
+- [ ] Nối `crawler.py` (Chợ Tốt, Mogi) và `seed.py` đẩy qua Redpanda (có cờ `--direct` làm fallback offline khi debug)
+- [ ] Test đa luồng (Concurrency Test): chạy 2–3 producer đẩy đồng thời vào `listings.raw` -> consumer ghi đầy đủ, không mất tin, không ghi đè file
 
-## TUẦN 7 - ĐÁNH GIÁ THỰC NGHIỆM & METRICS
-
-- [ ] `src/propmatch/evaluation/metrics.py` - pair P/R/F1, B-cubed, Rand index
-- [ ] Báo cáo riêng tập Synthetic $S$ và tập Human $H$
-- [ ] F1 phân tầng theo available_weight_sum
-- [ ] Bootstrap 95% Confidence Interval
-- [ ] Xuất file log kiểm toán và test matrix vào thư mục `reports/`
-
-**GATE:** Báo cáo thực nghiệm có đầy đủ số liệu định lượng và khoảng tin cậy.
+**GATE:** Multi-stream producer/consumer chạy đồng thời không mất tin; backup/restore `./backups/raw/` khôi phục 100% checksum.
+*Bằng chứng:* `tests/integration/test_raw_backup_and_redpanda.py` pass + `reports/week6_ingestion_audit.json`.
 
 ---
 
-## TUẦN 8 - BÁO CÁO & SMOKE TEST
+## TUẦN 7 - APACHE ICEBERG ACID & DAGSTER ORCHESTRATION
 
-- [ ] Viết báo cáo hoàn chỉnh: Vấn đề, Thiết kế Lakehouse, Thuật toán ER, Đánh giá
-- [ ] Smoke test trên máy sạch: `docker compose up -d` -> chạy pipeline -> xuất report <= 20 phút
-- [ ] Kiểm tra tổng chi phí = $0
-- [ ] Đóng gói tài liệu `docs/adr/`
-- [ ] Push GitHub hoàn thiện repo sẵn sàng đưa vào CV
+Mục tiêu: Thay plain Parquet + script staging thủ công bằng bảng **Apache Iceberg** (ACID, OCC, Time Travel) và điều phối toàn bộ pipeline trên **Dagster Web UI**.
 
-- [ ] `src/propmatch/risk/scoring.py` - robust z-score / IQR theo nhóm
-- [ ] Nhóm tham chiếu: loai hinh x ward x area bucket x thang
-- [ ] Nhom < 20 mau -> gắn `risk_score_fallback = true`, không điền giá trị
-- [ ] `dbt/models/marts/price_by_ward.sql` - gia theo phuong
-- [ ] PostGIS: ST_DWithin, ST_Within, spatial join
-- [ ] Dashboard Metabase: gia theo ward, phan bo risk score, so sanh candidate vs gold
-- [ ] 5 cau hoi phan bien chinh (mục 15) - trang 1 phan tich
+### Apache Iceberg Lakehouse (Silver & Gold)
+- [ ] Thêm **Iceberg REST Catalog** nhẹ (ví dụ `tabulario/iceberg-rest` hoặc SQL catalog trỏ vào MinIO) vào `infra/docker/docker-compose.yml`
+- [ ] Cài `pyiceberg` vào `requirements.txt` và viết `src/propmatch/common/iceberg.py` (quản lý catalog, namespace `silver` / `gold`, helper `expire_snapshots`)
+- [ ] Migrate `silver/writer.py` ghi bảng Iceberg `silver.observations` (lưu cột `geometry_wkb` chuẩn WKB + Schema Enforcement + ACID commit)
+- [ ] Migrate `er/gold_writer.py` ghi bảng Iceberg `gold.dim_canonical_listing`, `gold.fact_observation`, `gold.dim_ward`, `review_queue.flagged_clusters` (thay copy/delete `_staging_` thủ công bằng Iceberg ACID snapshot)
+- [ ] Kiểm chứng DuckDB Spatial đọc trực tiếp bảng Iceberg trên MinIO (`iceberg_scan` + `ST_GeomFromWKB` + `ST_FlipCoordinates`)
+- [ ] Test ACID & Time Travel: ghi snapshot v1 -> ghi snapshot v2 -> rollback/query lại v1 nguyên vẹn; test concurrent write (OCC) không corrupt bảng
 
-**GATE:** dashboard chạy, 5 cau hoi phan bien tra loi duoc bang du lieu that.
+### Asset-Centric Orchestration với Dagster
+- [ ] Thêm service `dagster` (Web UI port `3000`) vào `infra/docker/docker-compose.yml`
+- [ ] Định nghĩa Software-Defined Assets trong `src/propmatch/orchestration/`: `raw_ingest` -> `raw_backup` -> `silver_observations` -> `gold_canonical` -> `dbt_marts`
+- [ ] Cấu hình **Concurrency Lock** (không cho 2 job build Silver/Gold đè nhau), retry policy và schedule định kỳ
+- [ ] Viết **Dagster Asset Checks** (Circuit Breakers): `check_dlq_threshold`, `check_row_conservation`, `check_zero_false_merge`
+
+**GATE:** Bảng Iceberg chạy ACID + Time Travel OK, DuckDB Spatial đọc trực tiếp Iceberg < 1s, Dagster chạy trọn DAG + Asset Checks xanh trên Web UI.
+*Bằng chứng:* `tests/integration/test_iceberg_acid_timetravel.py` pass + `reports/week7_iceberg_dagster_audit.json`.
 
 ---
 
-## TUẦN 7 - ĐÁNH GIÁ
+## TUẦN 8 - SPATIAL ANALYTICS & RISK SCORING (DUCKDB SPATIAL + DBT)
 
-- [ ] `src/propmatch/evaluation/metrics.py` - pair P/R/F1, B-cubed, Rand index
-- [ ] False merge / false split - số tuyệt đối + tỷ lệ
-- [ ] F1 phân tầng theo available_weight_sum (>=0.75 / 0.50-0.75 / <0.50)
-- [ ] Bootstrap 95% CI
-- [ ] Báo cáo RIENG tập S và tập H, không trộn
+- [ ] `src/propmatch/risk/scoring.py` - robust z-score / IQR theo nhóm (`property_type × ward_id × area_bucket × month`)
+- [ ] Nhóm < 20 mẫu -> gắn `risk_score_fallback = true`, không tự suy diễn điểm
+- [ ] `dbt/models/staging/`, `intermediate/`, `marts/price_by_ward.sql`, `audit/` chạy trên `dbt-duckdb` đọc bảng Iceberg Gold
+- [ ] Tích hợp `dbt` vào Dagster qua `dagster-dbt` (chạy `dbt build` + `dbt test` tự động sau Gold)
+- [ ] Jupyter Analytics Notebook: heatmap giá theo phường + phân bố risk score (`folium` / `matplotlib`) đọc trực tiếp từ Gold Iceberg
+
+**GATE:** Notebook chạy mượt, truy vấn không gian DuckDB Spatial phản hồi < 1 giây, `dbt test` xanh 100% trong Dagster.
+*Bằng chứng:* `reports/week8_spatial_benchmark.json` + notebook xuất HTML/ảnh.
+
+---
+
+## TUẦN 9 - ĐÁNH GIÁ THỰC NGHIỆM & METRICS
+
+- [ ] `src/propmatch/evaluation/metrics.py` - pair P/R/F1, B-cubed, Rand index, đếm False Merge / False Split
+- [ ] Báo cáo RIÊNG tập Synthetic $S$ (candidate recall, boundary, pipeline proof) và tập Human $H$ (P/R/F1) - KHÔNG trộn
+- [ ] Tính Bootstrap 95% Confidence Interval cho F1 trên tập $H$ -> `reports/f1_human_report.json`
+- [ ] F1 phân tầng theo `available_weight_sum` (>= 0.75 / 0.50–0.75 / < 0.50)
 - [ ] Ablation 3 mức: baseline / +geo / +text (cùng test set, cùng candidate gen)
-- [ ] pHash optional - nếu không làm, ghi rõ "baseline ER chưa có image matching"
-- [ ] Splink optional - stretch goal
-- [ ] Caveat list: sub-block, ward_centroid, hard conflict ngoài candidate set
+- [ ] Xuất file log kiểm toán, test matrix và danh sách caveat vào `reports/`
 
-**GATE:** Evaluation Gate - đủ số liệu + khoảng bất định.
+**GATE:** Báo cáo thực nghiệm có đủ số liệu định lượng + Bootstrap 95% CI, tách riêng $S$ và $H$, ablation hoàn tất.
+*Bằng chứng:* `reports/f1_human_report.json` + test matrix.
 
 ---
 
-## TUẦN 8 - BÁO CÁO & SMOKE TEST
+## TUẦN 10 - BÁO CÁO, ADRs & SMOKE TEST TRÊN MÁY SẠCH
 
-- [ ] Viết báo cáo: vấn đề, phương pháp, kết quả, hạn chế
-- [ ] Bảng so sánh Tập S vs Tập H
-- [ ] `python -m propmatch.evaluation.report` xuất KPI ra `reports/` (chạy trong container etl)
-- [ ] Smoke test trên máy sạch: clone -> docker compose up -d -> seed -> pipeline -> report (chạy bằng python -m trong container etl)
-- [ ] Đo thời gian, phải <= 30 phút
-- [ ] Kiểm tra tổng chi phí = $0
-- [ ] `docs/adr/` - viết nội dung 8 ADR
-- [ ] Commit lên nhánh develop, push GitHub
-- [ ] Buffer - dành cho việc phát sinh
+- [ ] Viết báo cáo hoàn chỉnh: Vấn đề, Kiến trúc Production Lakehouse v5.0, Thuật toán ER, Đánh giá thực nghiệm, Hạn chế
+- [ ] Viết $\ge 8$ ADR trong `docs/adr/` (bắt buộc gồm: ADR Redpanda Multi-Stream, ADR Apache Iceberg vs Plain Parquet, ADR Raw Versioning & Cold Backup, ADR Dagster Orchestration, ADR DuckDB Spatial vs PostGIS, ADR Ngưỡng RAM single-node)
+- [ ] Smoke test trên máy sạch: `docker compose up -d` -> seed/Redpanda -> Dagster full pipeline (Raw -> Backup -> Silver Iceberg -> Gold Iceberg -> dbt -> Report) $\le 20$ phút -> log vào `reports/smoke_test_timing.log`
+- [ ] Kiểm tra tổng chi phí = \$0 (toàn bộ service mã nguồn mở trong `docker-compose.yml`)
+- [ ] Toàn bộ `pytest` + `dbt test` + Dagster Asset Checks xanh 100% trước khi push
+- [ ] Hoàn thiện `README.md` và push GitHub sẵn sàng đưa vào CV & bảo vệ đồ án
 
 ---
 

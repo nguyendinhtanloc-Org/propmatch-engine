@@ -1,7 +1,7 @@
 # PROPOSAL: Real Estate Listing Intelligence Platform
-## (Modern Local Lakehouse Edition)
+## (Production Local Lakehouse Edition — v5.0)
 
-**Đặc tả kỹ thuật mức Production-Ready: MinIO + GeoParquet + DuckDB Spatial + Polars + dbt-duckdb**
+**Đặc tả kỹ thuật mức Production-Ready (\$0 Cloud Cost, 10 tuần): MinIO (Versioning + Backup) + Redpanda + Apache Iceberg + DuckDB Spatial + Polars + dbt-duckdb + Dagster**
 
 Tên đề tài: **Hệ thống Lakehouse hợp nhất thực thể đa nguồn, chấm điểm rủi ro tin đăng và phân tích giá rao bất động sản theo không gian.**
 
@@ -27,55 +27,85 @@ Hệ thống được thiết kế theo tư duy **Production-Grade Engineering**
 - Thư viện Probabilistic linkage hộp đen của bên thứ ba (như Splink).
 
 ### 1.2 Sản phẩm bàn giao chính (Deliverables)
-- **Hạ tầng $0:** `docker-compose.yml` gồm MinIO (Object Storage), MinIO Init (tự động tạo bucket), Container ETL (Python 3.12, Polars, DuckDB Spatial, GeoPandas), Container Jupyter Lab.
-- **Ingestion & Fallback Engine:** Crawler tôn trọng rate limit kèm bộ sinh dữ liệu kiểm soát (**Synthetic Seed Generator**) để bảo đảm tiến độ ngay cả khi bị chặn IP.
-- **Data Lakehouse Storage:** Phân tầng Medallion trên MinIO (`raw/` $\rightarrow$ `silver/` $\rightarrow$ `gold/`) định dạng **GeoParquet/Parquet**.
+- **Hạ tầng \$0 (Docker Compose):** MinIO (`pgsty/silo`, bật Bucket Versioning + Cold Backup `./backups/raw/`), **Redpanda** (Kafka-compatible event buffer cho đa luồng đầu vào), **Apache Iceberg REST Catalog**, **Dagster** (Asset-centric Orchestrator + Web UI), Container ETL (Python 3.12, Polars, PyIceberg, DuckDB Spatial, GeoPandas), Container `dbt-duckdb`.
+- **Multi-Stream Ingestion & Fallback Engine:** Nhiều crawler (Chợ Tốt API, Mogi HTML) và **Synthetic Seed Generator** đẩy song song vào Redpanda topic `listings.raw` → micro-batch consumer ghi append-only theo partition vào MinIO Raw, đảm bảo không mất dữ liệu và chống nghẽn.
+- **ACID Data Lakehouse Storage:** Phân tầng Medallion trên MinIO (`raw/` → `silver` → `gold`), nâng cấp tầng Silver/Gold sang **Apache Iceberg** (ACID transactions, Optimistic Concurrency Control, Schema Enforcement, Time Travel) với cột hình học chuẩn GeoParquet/WKB cho DuckDB Spatial.
 - **Entity Resolution Engine:** Multi-pass Blocking (Union), Overlapping Buckets, Dynamic Denominator Scoring, Conflict-Driven Graph Refinement (cam kết **Zero False Merge** trong Gold).
-- **Bộ dữ liệu kiểm định & Báo cáo thực nghiệm:** Tập Synthetic ($S \approx 500$ cặp) và Tập Human Ground Truth ($H \approx 120$ cặp) kèm test runner tự động xuất file log/metrics.
-- **Khả năng Replay & Smoke test:** Tái lập 100% kết quả từ Raw Data trong vòng 15–20 phút trên máy sạch sử dụng Synthetic Seed.
+- **Orchestration & Observability:** Dagster quản lý toàn bộ chuỗi Asset (`raw` → `silver` → `gold` → `dbt_marts`), Concurrency Lock, Schedule/Sensor, Data Lineage và Asset Checks (DLQ, Zero False Merge, Row Conservation).
+- **Bộ dữ liệu kiểm định & Báo cáo thực nghiệm:** Tập Synthetic ($S \approx 556$ bản ghi) và Tập Human Ground Truth ($H \approx 120$ cặp) kèm test runner tự động xuất file log/metrics trong `reports/`.
+- **Khả năng Replay, Backup & Smoke test:** Tái lập 100% kết quả từ Raw Data (hoặc khôi phục từ `./backups/raw/`) trong vòng 15–20 phút trên máy sạch.
 
 ---
 
 ## 2. KIẾN TRÚC DATA LAKEHOUSE & MA TRẬN SOURCE OF TRUTH (SoT)
 
-### 2.1 Sơ đồ luồng dữ liệu (Architecture Diagram)
+### 2.1 Sơ đồ luồng dữ liệu (Architecture Diagram — v5.0)
 
-```
-[Web Crawler]  ───┐
-                  ├─► [MinIO: raw/] (Immutable HTML/JSON + SHA-256)
-[Synthetic Seed] ──┘         │
-                             ▼ (Polars Ingest & Pydantic Validation)
-                 ┌───────────┴──────────────────────────┐
-                 │                                      │
-                 ▼ (Valid)                              ▼ (Invalid/Corrupt)
-      [MinIO: silver/]                       [MinIO: dead_letter/]
-      (GeoParquet via GeoPandas:              (JSONL: Error trace,
-       Normalized price & geometry)            raw payload, retry tag)
-                 │
-                 ▼ (DuckDB Spatial + NetworkX Refinement)
-      ┌──────────┴──────────────────────────┐
-      │                                      │
-      ▼ (Resolved Entities)                  ▼ (Hard/Soft Conflicts)
-[MinIO: gold/]                         [MinIO: review_queue/]
-├── dim_canonical.parquet              (Parquet: Flagged clusters,
-├── fact_observation.parquet            audit log, human review)
-└── dim_ward.parquet
-      │
-      ▼ (dbt-duckdb / Core DuckDB Spatial Engine)
-[Jupyter Analytics Notebook & Automated Reports]
-(Heatmap tương tác folium, Phân tích giá & Báo cáo KPI xuất Markdown/HTML)
+```mermaid
+flowchart TD
+    subgraph ING["1. Multi-Stream Ingestion (Đa luồng song song)"]
+        direction LR
+        P1["Chợ Tốt Crawler"]
+        P2["Mogi Crawler"]
+        P3["Synthetic Seed"]
+        Q["Redpanda (Kafka-compatible)\nTopic: listings.raw"]
+    end
+
+    subgraph RAW["2. Immutable Raw + Cold Backup"]
+        R[("MinIO: raw/source=.../dt=.../batch_uuid.jsonl\n(Append-only + Bucket Versioning)")]
+        BK[("Host Cold Backup (./backups/raw/)\nTách rời Docker volume minio_data")]
+    end
+
+    subgraph SILVER["3. Silver Lakehouse (Apache Iceberg + Pydantic)"]
+        SN["Polars + Pydantic Contract\nChuẩn hoá giá, địa chỉ, tọa độ"]
+        SP[("Iceberg Table: silver.observations\n(ACID + Schema Enforcement + WKB Geometry)")]
+        DLQ[("MinIO: dead_letter/*.jsonl\n(Lỗi + Traceback)")]
+    end
+
+    subgraph GOLD["4. ER Engine & Gold Lakehouse (Apache Iceberg)"]
+        ER["3-Pass Blocking -> Similarity\n-> Conflict-Driven Graph Refinement"]
+        GP[("Iceberg Tables: gold.*\ndim_canonical_listing, fact_observation, dim_ward\n(ACID Snapshot + OCC + Time Travel)")]
+        RQ[("Iceberg / Parquet: review_queue.flagged_clusters")]
+    end
+
+    subgraph ANALYTICS["5. Analytics, Risk & Orchestration"]
+        direction LR
+        DBT["dbt-duckdb + DuckDB Spatial\nMarts + Risk Scoring (Z-score / IQR)"]
+        DAG["Dagster Control Plane\nAssets, Schedules, Concurrency Lock, Checks"]
+        REP["reports/ & Jupyter Folium"]
+    end
+
+    P1 --> Q
+    P2 --> Q
+    P3 --> Q
+    Q -->|Micro-batch Consumer| R
+    R -.->|Scheduled Mirror| BK
+    R --> SN
+    SN -->|Hợp lệ| SP
+    SN -->|Parse / Schema lỗi| DLQ
+    SP --> ER
+    ER -->|Cụm sạch| GP
+    ER -->|Size > 10 / Soft Conflict| RQ
+    GP --> DBT
+    DBT --> REP
+    DAG -.->|Điều phối & Giám sát| Q
+    DAG -.-> SP
+    DAG -.-> GP
+    DAG -.-> DBT
 ```
 
 ### 2.2 Ma trận phân định Source of Truth (SoT Matrix)
 
-| Tầng lưu trữ | Định dạng | Đường dẫn MinIO | Vai trò & Thẩm quyền (SoT) | Tính biến đổi (Mutability) |
+| Tầng lưu trữ | Định dạng / Engine | Đường dẫn / Bảng | Vai trò & Thẩm quyền (SoT) | Tính biến đổi (Mutability) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Raw** | JSON / HTML gzip | `s3://propmatch/raw/{source}/{date}/` | **Primary Immutable SoT**. Là cội nguồn duy nhất của dữ liệu gốc. Dùng để Replay toàn bộ hệ sinh thái. | Tuyệt đối không sửa (Append-only) |
-| **Dead-Letter (DLQ)** | JSONL | `s3://propmatch/dead_letter/{date}/` | Lưu các bản ghi hỏng format, thiếu trường nghiêm trọng. Phục vụ audit và sửa parser. | Append-only |
-| **Silver** | GeoParquet | `s3://propmatch/silver/observations.parquet` | **Curated SoT**. Lưu quan sát tin đăng đã chuẩn hóa giá (`vnd_per_month`), chuẩn hóa địa chỉ, validate toạ độ chuẩn OGC GeoParquet. | Ghi theo snapshot partition |
-| **Gold - Dim/Fact** | GeoParquet | `s3://propmatch/gold/{table_name}.parquet` | **Business SoT**. Lưu các thực thể bất động sản duy nhất (Canonical Entities) và lịch sử quan sát phục vụ phân tích. | Partition snapshot (Atomic promotion) |
-| **Review Queue** | Parquet | `s3://propmatch/review_queue/` | **Quarantine SoT**. Chứa các cụm tin có xung đột (vị trí lệch > 500m, kích thước cụm > 10). Không bao giờ vào Gold. | Snapshot per run |
-| **DuckDB / Query** | In-Memory / Ephemeral | In-Process | **Derived / Compute View**. Chỉ là engine tính toán, không lưu trữ state lâu dài. | Tạm thời (Transient) |
+| **Ingestion Buffer** | Redpanda (Kafka API) | Topic `listings.raw` | Lớp đệm chống nghẽn cho nhiều luồng producer đẩy song song; hỗ trợ retry & replay theo offset. | Retention có hạn (7 ngày) |
+| **Raw (Bronze)** | JSONL (MinIO Versioning) | `s3://propmatch/raw/source={src}/dt={date}/batch_{uuid}.jsonl` | **Primary Immutable SoT**. Cội nguồn duy nhất của dữ liệu gốc, dùng để Replay toàn hệ thống. | Tuyệt đối không sửa (Append-only) |
+| **Cold Backup** | JSONL (Host Disk) | `./backups/raw/` (ngoài Docker volume) | **Disaster Recovery Copy**. Chống mất dữ liệu crawl thật khi volume `minio_data` bị xoá/hỏng. | Sync định kỳ (mirror) |
+| **Dead-Letter (DLQ)** | JSONL | `s3://propmatch/dead_letter/{source}/{ts}.jsonl` | Lưu bản ghi hỏng format, sai schema kèm traceback để audit và sửa parser. | Append-only |
+| **Silver** | **Apache Iceberg** (Parquet + WKB Geometry) | `iceberg.silver.observations` (trên MinIO) | **Curated SoT**. Quan sát đã chuẩn hoá giá, địa chỉ, toạ độ; có ACID, Schema Enforcement & Time Travel. | ACID Snapshot Append/Merge |
+| **Gold - Dim/Fact** | **Apache Iceberg** (Parquet + WKB Geometry) | `iceberg.gold.dim_canonical_listing`, `fact_observation`, `dim_ward` | **Business SoT**. Thực thể chuẩn duy nhất (Canonical Entities) & lịch sử quan sát; chống concurrent write bằng OCC. | ACID Snapshot Commit (Time Travel) |
+| **Review Queue** | Iceberg / Parquet | `s3://propmatch/review_queue/` | **Quarantine SoT**. Cụm tin xung đột (`size > 10` hoặc `soft_conflict`), tuyệt đối không vào Gold. | Snapshot per run |
+| **DuckDB / dbt** | In-Process / Ephemeral | DuckDB Spatial + `dbt-duckdb` | **Derived / Compute Engine**. Đọc trực tiếp bảng Iceberg trên MinIO, không lưu state lâu dài. | Tạm thời (Transient) |
 
 ---
 
@@ -106,6 +136,12 @@ Hệ thống được thiết kế theo tư duy **Production-Grade Engineering**
 ### 3.3 Đảm bảo "No Silent Data Loss" (DLQ & Checkpoint)
 - Khi quá trình parse dữ liệu gặp lỗi (HTML bị sàn đổi cấu trúc, JSON thiếu trường bắt buộc): Payload gốc được ghi ngay vào `s3://propmatch/dead_letter/{source}/{timestamp}.jsonl` kèm chi tiết lỗi và traceback.
 - **Atomic Checkpoint:** Crawler ghi checkpoint mỗi 200 trang hoặc 60 giây vào MinIO dưới dạng file tạm `checkpoint.json.tmp-<uuid>` rồi copy đè lên `checkpoint.json`. Nếu tiến trình bị kill, crawler resume an toàn từ checkpoint hợp lệ gần nhất.
+
+### 3.4 Multi-Stream Ingestion (Redpanda) & Raw Cold Backup (Nâng cấp v5.0 — Tuần 6)
+- **Xử lý đa luồng đầu vào (Redpanda):** Thay vì để nhiều crawler ghi trực tiếp đụng nhau trên cùng đường dẫn, mọi producer (Chợ Tốt, Mogi, Synthetic, hoặc nguồn mở rộng) đẩy bản ghi JSON kèm `source_name` và `event_id` vào topic `listings.raw` trên **Redpanda** (tương thích 100% Kafka API, 1 container nhẹ). Một micro-batch consumer đọc từ topic và ghi **append-only** ra MinIO theo đường dẫn phân vùng `raw/source={src}/dt={YYYY-MM-DD}/batch_{uuid}.jsonl` → 100% không xung đột khi nhiều luồng ghi đồng thời.
+- **Chống mất dữ liệu Raw (Versioning + Host Cold Backup):**
+  - Bật **MinIO Bucket Versioning** cho bucket `propmatch` để ngăn ghi đè/xoá nhầm.
+  - Thiết lập cơ chế backup định kỳ (chạy tự động qua Dagster hoặc CLI) đồng bộ toàn bộ `s3://propmatch/raw/` ra thư mục host độc lập `./backups/raw/` (nằm ngoài Docker volume `minio_data`). Nếu volume bị xoá (như `docker compose down -v`), có thể khôi phục nguyên vẹn 100% dữ liệu crawl thật chỉ bằng 1 lệnh restore.
 
 ---
 
@@ -258,19 +294,26 @@ WHERE a.geo_confidence = 'high_confidence'
 
 ---
 
-## 6. QUY TRÌNH STAGING, ATOMIC PROMOTION & REPLAYABILITY
+## 6. ACID TABLE FORMAT (ICEBERG), ORCHESTRATION (DAGSTER) & REPLAYABILITY
 
-### 6.1 Quy trình Staging $\rightarrow$ Validate $\rightarrow$ Atomic Promotion
-Để đảm bảo tính toàn vẹn dữ liệu mà không gây hỏng hóc tệp Parquet khi tiến trình bị ngắt đột ngột:
-1. **Bước 1 (Compute & Write Staging):** DuckDB / Transform engine ghi toàn bộ tệp Parquet mới vào thư mục tạm: `s3://propmatch/gold/_staging_{uuid}/`.
-2. **Bước 2 (Validation Gate):** Kiểm tra schema qua DuckDB, xác minh số dòng hợp lệ và khóa chính `canonical_listing_id` là duy nhất 100%.
-3. **Bước 3 (Atomic Promotion kèm Manifest):** Di chuyển các file từ `_staging_{uuid}/` sang `s3://propmatch/gold/`. Đồng thời ghi tệp `manifest.json` chứa timestamp, commit hash, số dòng và mã hash của từng tệp Parquet để làm metadata audit.
-4. **Bước 4 (Fault Recovery):** Nếu xảy ra lỗi ở Bước 1 hoặc 2, thư mục tạm bị xóa bỏ; tầng Gold cũ vẫn nguyên vẹn 100%.
+### 6.1 Tiến hoá từ Atomic Staging (Tuần 5) sang Apache Iceberg ACID (Tuần 7)
+- **Giai đoạn MVP (Tuần 1–5 — đã hoàn tất & kiểm chứng):** Ghi tầng Gold bằng cơ chế `_staging_{uuid}/` → Validation Gate → `put_atomic` kèm `manifest.json` + kill-test chứng minh dữ liệu cũ nguyên vẹn khi tiến trình bị ngắt giữa chừng.
+- **Giai đoạn Production (Tuần 7 — nâng cấp v5.0):** Thay plain Parquet ở Silver và Gold bằng **Apache Iceberg** (PyIceberg + REST Catalog nhẹ chạy Docker trên MinIO, đọc trực tiếp bằng DuckDB `iceberg` extension):
+  1. **ACID Snapshot Commit:** Reader chỉ nhìn thấy snapshot hoàn chỉnh; lỗi ghi giữa chừng không bao giờ làm hỏng bảng đang phục vụ.
+  2. **Optimistic Concurrency Control (OCC):** Chống xung đột khi nhiều pipeline/job ghi đồng thời vào cùng bảng.
+  3. **Time Travel & Rollback:** Cho phép truy vấn dữ liệu ở bất kỳ snapshot lịch sử nào và rollback về phiên bản trước đó trong 1 lệnh nếu phát hiện lỗi logic.
+  4. **Maintenance định kỳ:** Chạy `expire_snapshots` để dọn file mồ côi tránh phình metadata.
 
-### 6.2 Khả năng Replay (Replayability) & Plan B dự phòng
-- Dữ liệu thô trong `s3://propmatch/raw/` được bảo tồn nguyên vẹn (Immutable).
-- Chạy lệnh `python -m propmatch.pipeline --replay-from-raw` để tái tạo toàn bộ tầng Silver/Gold khi cập nhật logic nghiệp vụ mà không cần crawl lại mạng.
-- **Kế hoạch dự phòng (Plan B cho dbt-duckdb):** Toàn bộ core transform và ER engine được viết độc lập bằng Python (Polars + DuckDB API). `dbt-duckdb` đóng vai trò là tầng testing và data marts. Nếu adapter `dbt-duckdb` gặp sự cố phiên bản, pipeline có thể hoàn tất độc lập 100% bằng script Python/DuckDB mà không làm thay đổi kiến trúc tổng thể.
+### 6.2 Asset-Centric Orchestration & Observability với Dagster (Tuần 7)
+Thay thế việc chạy thủ công từng lệnh CLI `pipeline.py` bằng **Dagster** (tích hợp `dagster-dbt`):
+- **Software-Defined Assets:** Biểu diễn toàn bộ chuỗi `raw_ingest` → `raw_backup` → `silver_observations` → `gold_canonical` → `dbt_marts` dưới dạng đồ thị Asset Lineage trên Web UI.
+- **Concurrency Lock & Schedules:** Khóa không cho 2 job build Silver/Gold chạy đè lên nhau; hỗ trợ đặt lịch tự động, retry từng asset lỗi và backfill theo partition ngày.
+- **Asset Checks (Circuit Breakers):** Tự động kiểm tra `n_dlq`, `row_conservation`, `zero_false_merge` (khoảng cách intra-cluster ≤ 500m) sau mỗi lần chạy; chặn downstream nếu vi phạm.
+
+### 6.3 Khả năng Replay (Replayability) & Plan B dự phòng
+- Dữ liệu thô trong `s3://propmatch/raw/` (kèm bản sao lưu `./backups/raw/`) được bảo tồn nguyên vẹn (Immutable).
+- Có thể tái tạo toàn bộ tầng Silver/Gold từ Raw khi cập nhật thuật toán mà không cần crawl lại mạng.
+- **Kế hoạch dự phòng (Plan B):** Toàn bộ core transform và ER engine vẫn giữ dạng module Python độc lập (`propmatch.silver`, `propmatch.er`), có thể chạy trực tiếp qua CLI `python -m propmatch.pipeline` khi debug nhanh hoặc khi không bật Dagster/dbt.
 
 ---
 
@@ -297,18 +340,20 @@ WHERE a.geo_confidence = 'high_confidence'
 
 ---
 
-## 8. KẾ HOẠCH THỰC HIỆN 8 TUẦN (WEEKLY MILESTONES & GATES)
+## 8. KẾ HOẠCH THỰC HIỆN 10 TUẦN (WEEKLY MILESTONES & GATES)
 
 | Tuần | Trọng tâm công việc | Bàn giao kỹ thuật | Tiêu chí vượt Gate |
 | :---: | :--- | :--- | :--- |
-| **Tuần 1** | **Hạ tầng Lakehouse & Feasibility Gate**<br>- Dựng `docker-compose` (MinIO, MinIO Init, ETL container có Python + Polars + DuckDB embedded, Jupyter).<br>- Khảo sát 2 sàn BĐS & viết bộ sinh Synthetic Seed. | MinIO bucket `propmatch` hoạt động; có 500 tin mẫu trong `raw/` (từ synthetic seed để bảo đảm thông luồng + probe thật $\ge 200$ tin nếu không bị chặn IP). | DuckDB nạp được `httpfs` & `spatial`, đọc được Parquet trên MinIO; có bảng Feasibility. |
-| **Tuần 2** | **Ingestion & Tầng Silver GeoParquet**<br>- Chuẩn hóa giá (`vnd_per_month`), chuẩn hóa địa chỉ (`street_norm`).<br>- Ghi GeoParquet (GeoPandas). Thiết lập Dead-Letter Queue. | Module `propmatch.silver` hoàn chỉnh; file GeoParquet Silver đầu tiên trên MinIO. | Replay thử từ raw không lỗi; schema contract Pydantic pass $100\%$; DLQ ghi đúng lỗi. |
-| **Tuần 3** | **Multi-pass Blocking & Overlapping Buckets**<br>- Cài đặt 3-pass Union Blocking.<br>- Thuật toán Overlapping Buckets và Sub-block limiter. | Module `propmatch.er.blocking`; script đo candidate recall. | **Gate:** Candidate Recall trên tập $S \ge 85\%$; boundary test pass. |
-| **Tuần 4** | **Similarity Scoring & Gán nhãn Ground Truth**<br>- Cài đặt công thức mẫu số động $F(A, B)$.<br>- Dựng giao diện Jupyter ipywidgets gán nhãn tập $H$. | Notebook gán nhãn; tập Ground Truth $H$ ($120-150$ cặp). | Hoàn tất gán nhãn tập $H$; Pilot evaluation đạt F1 sơ bộ $\ge 0.68 - 0.70$. |
-| **Tuần 5** | **Clustering Refinement & Tầng Gold**<br>- Thuật toán gỡ cạnh mâu thuẫn (Conflict-driven Refinement).<br>- Tạo bảng Gold Parquet (`dim_canonical`, `fact_observation`) và `review_queue`. | Module `propmatch.er.clustering`; dữ liệu Gold hoàn chỉnh trên MinIO. | **Gate:** Zero False Merge trong Gold; toàn bộ hard conflict nằm trong review_queue. |
-| **Tuần 6** | **Spatial Analytics & Risk Scoring**<br>- Phân tích giá và khoảng cách bằng DuckDB Spatial.<br>- Tính Z-Score / IQR risk score.<br>- Jupyter Notebook phân tích không gian tương tác với `folium`. | Notebook phân tích trực quan bản đồ nhiệt và phân bổ risk score. | Truy vấn không gian DuckDB Spatial phản hồi < 1 giây; bản đồ tương tác hiển thị tốt. |
-| **Tuần 7** | **Đánh giá toàn diện & Báo cáo thực nghiệm**<br>- Tính toán Precision, Recall, F1, B-cubed, Rand index.<br>- Tính khoảng tin cậy Bootstrap $95\%$. Xuất file log kiểm toán. | Thư mục `reports/` đầy đủ số liệu định lượng và biểu đồ phân tích. | **Gate:** Báo cáo thực nghiệm có đầy đủ test matrix và evidence. |
-| **Tuần 8** | **Kiểm thử trên máy sạch & Đóng gói sản phẩm**<br>- Smoke test 15–20 phút trên máy cá nhân độc lập bằng Synthetic Seed.<br>- Hoàn thiện tài liệu README, Architecture Decision Records (ADR). | Repo GitHub hoàn chỉnh, sẵn sàng đính kèm link vào CV. | Smoke test chạy mượt mà từ lệnh đầu tiên đến báo cáo cuối cùng. |
+| **Tuần 1** *(Xong)* | **Hạ tầng Lakehouse & Feasibility Gate** | MinIO (`pgsty/silo`), ETL container, `common/`, Synthetic Seed, Chợ Tốt parser, `source_decision.md`. | Đạt 8/8 chỉ tiêu Feasibility Gate; DuckDB Spatial đọc được S3. |
+| **Tuần 2** *(Xong)* | **Ingestion & Tầng Silver GeoParquet** | `crawler.py`, `checkpoint.py`, `state.py`, `silver/` normalizers + Pydantic + DLQ + `pipeline.py`. | Replay từ Raw OK; Pydantic contract pass 100%; DLQ ghi đúng lỗi. |
+| **Tuần 3** *(Xong)* | **Multi-pass Blocking & Overlapping Buckets** | `er/buckets.py`, `er/blocking.py`, Sub-block limiter, `reports/week3_blocking_eval.json`. | Candidate Recall trên $S = 100\% \ge 85\%$; `dedup_ratio = 31.04% <= 35%`. |
+| **Tuần 4** *(Xong)* | **Similarity Scoring & Ground Truth ($H$)** | `er/similarity.py`, `er/conflicts.py`, `label_pairs.ipynb`, `reports/week4_pilot_synthetic.json`. | Tập $H$ đạt `F1 = 0.7647`, `Precision = 100%` (0 FP). |
+| **Tuần 5** *(Xong)* | **Clustering Refinement & Gold MVP** | `er/clustering.py`, `er/gold_writer.py`, `test_gold_kill_test.py`, `reports/week5_gold_audit.json`. | Zero False Merge (`0` hard violation, `0` dist > 500m), `52/52` pytest pass. |
+| **Tuần 6** *(Nâng cấp)* | **Raw Hardening (Versioning + Backup) & Multi-Stream Redpanda**<br>- Bật MinIO Bucket Versioning + partition `raw/source=.../dt=.../batch_<uuid>.jsonl`.<br>- Cơ chế backup & restore `./backups/raw/` ngoài Docker volume.<br>- Thêm **Redpanda** + producer/consumer cho đa luồng đầu vào. | `docker-compose.yml` có Redpanda; module producer/consumer + script backup/restore `raw/`; test đa luồng đồng thời. | 2+ producer đẩy song song vào Redpanda không mất tin, không ghi đè; test xoá MinIO & restore từ `./backups/raw/` khôi phục 100% checksum. |
+| **Tuần 7** *(Nâng cấp)* | **Apache Iceberg ACID & Dagster Orchestration**<br>- Dựng Iceberg REST Catalog nhẹ trên MinIO.<br>- Migrate Silver & Gold sang **Apache Iceberg** (ACID + OCC + Time Travel).<br>- Dựng **Dagster** Assets (`raw` → `silver` → `gold` → `dbt`) + Concurrency Lock + Asset Checks. | Bảng Iceberg `silver.observations`, `gold.*` đọc được bằng DuckDB; Dagster Web UI chạy trọn DAG kèm Asset Checks. | Test Time Travel rollback về snapshot cũ thành công; test concurrent write không hỏng bảng; Dagster chạy full pipeline + Asset Checks xanh. |
+| **Tuần 8** | **Spatial Analytics & Risk Scoring**<br>- `risk/scoring.py` (Robust Z-Score / IQR theo `type × ward × area × month`, fallback < 20 mẫu).<br>- `dbt/models/marts/` spatial joins + Jupyter Folium heatmap. | `risk/scoring.py`, dbt marts chạy trong Dagster (`dagster-dbt`), notebook bản đồ nhiệt & phân bố risk score. | Truy vấn không gian DuckDB Spatial trên Iceberg Gold < 1 giây; dbt tests xanh 100%. |
+| **Tuần 9** | **Đánh giá toàn diện & Metrics**<br>- `evaluation/metrics.py` (P/R/F1, B-cubed, Rand index, Bootstrap 95% CI).<br>- Báo cáo tách riêng $S$ và $H$, phân tầng `available_weight_sum`, Ablation 3 mức. | `reports/f1_human_report.json` và bộ test matrix đầy đủ. | Báo cáo định lượng có 95% CI, không trộn $S$ và $H$, kiểm định anomaly pass. |
+| **Tuần 10** | **Báo cáo, ADRs & Smoke Test trên máy sạch**<br>- Viết báo cáo tổng kết + $\ge 8$ ADR (gồm ADR Redpanda, Iceberg vs Parquet, Raw Backup, Dagster).<br>- Smoke test trên máy sạch $\le 20$ phút (chi phí \$0). | Repo GitHub hoàn chỉnh sẵn sàng đưa vào CV & bảo vệ đồ án. | Smoke test chạy mượt từ `docker compose up -d` đến báo cáo cuối cùng trong $\le 20$ phút. |
 
 ---
 
@@ -326,7 +371,13 @@ WHERE a.geo_confidence = 'high_confidence'
 - **Hỏi: "Làm thế nào để chứng minh tính Idempotency khi file Parquet không cùng byte-level checksum?"**  
   *Trả lời:* File Parquet luôn đóng gói timestamp và metadata nhị phân riêng ở mỗi lần ghi. Do đó, hệ thống chứng minh tính Idempotency thông qua **Logical Checksum**: đọc dữ liệu ra DataFrame, sắp xếp theo khóa chính (Primary Key), và thực hiện băm SHA-256 trên toàn bộ nội dung dữ liệu. Hai lần chạy khác nhau cho ra cùng số dòng và cùng Logical Checksum khẳng định kết quả xử lý dữ liệu nhất quán $100\%$.
 
+- **Hỏi: "Tại sao nâng cấp lên Redpanda + Apache Iceberg + Dagster thay vì giữ nguyên script Python ghi Plain Parquet?"**  
+  *Trả lời:* Plain Parquet không có ACID transaction hay Optimistic Concurrency Control — khi nhiều luồng đầu vào hoặc 2 job chạy đồng thời sẽ gây race condition hoặc hỏng file; việc tự viết `_staging_` copy/delete cũng mong manh trên Object Storage. Nâng cấp lên **Redpanda** (đệm đa luồng Kafka-compatible) + **Apache Iceberg** (ACID snapshot, OCC, Time Travel, Schema Enforcement) + **Dagster** (Asset Lineage, Concurrency Lock, Asset Checks) biến hệ thống từ bản MVP chạy tay thành một Production Lakehouse thực thụ mà vẫn giữ chi phí \$0 trên Docker.
+
+- **Hỏi: "Làm sao đảm bảo không mất dữ liệu Raw đã crawl thật nếu Docker volume bị xoá hoặc lỗi ổ cứng?"**  
+  *Trả lời:* Hệ thống áp dụng 2 lớp bảo vệ: (1) bật **MinIO Bucket Versioning** trên bucket `propmatch` để chống ghi đè/xoá nhầm, và (2) chạy job **Cold Backup** định kỳ đồng bộ toàn bộ `s3://propmatch/raw/` ra thư mục host `./backups/raw/` nằm hoàn toàn độc lập với Docker volume `minio_data`, kèm test restore định kỳ.
+
 ---
 
-*Hết tài liệu đề xuất v4.1. Đây là kim chỉ nam kỹ thuật chính thức và duy nhất của đồ án `propmatch-engine`.*
+*Hết tài liệu đề xuất v5.0. Đây là kim chỉ nam kỹ thuật chính thức và duy nhất của đồ án `propmatch-engine`.*
 
