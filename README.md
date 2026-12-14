@@ -1,5 +1,9 @@
 # propmatch-engine
 
+[![CI — Lakehouse Tests, Smoke Test & dbt](https://github.com/nguyendinhtanloc-Org/propmatch-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyendinhtanloc-Org/propmatch-engine/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Infra Cost: $0](https://img.shields.io/badge/Infra%20Cost-%240%20Local%20Docker-brightgreen.svg)
+
 Hệ thống **Modern Data Lakehouse** (chạy local, chi phí \$0) giải quyết 3 bài toán cốt lõi của dữ liệu tin đăng bất động sản Việt Nam:
 
 1. **Entity Resolution (ER):** Gom các tin đăng trùng lặp từ nhiều môi giới/sàn về một thực thể chuẩn duy nhất (*canonical listing*), cam kết **zero false merge**.
@@ -81,6 +85,10 @@ flowchart TD
     STG -->|Pass| PROMOTE["7. Atomic Promotion -> gold/*.parquet + manifest.json"]
     STG -->|Fail / Crash| SAFE["Giữ nguyên Gold cũ + dọn sạch staging"]
 ```
+
+### Giao diện vận hành thực tế (Dagster Global Asset Lineage)
+
+![Dagster Global Asset Lineage](docs/assets/dagster_lineage.jpg)
 
 ### Nguyên tắc thiết kế xuyên suốt
 - **Tách Compute & Storage:** 100% dữ liệu nằm trên MinIO (định dạng mở Parquet/Apache Iceberg); compute chạy in-process bằng Polars, PyIceberg và DuckDB Spatial.

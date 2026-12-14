@@ -68,6 +68,7 @@ services:
       - ../../tests:/app/tests
       - ../../backups:/app/backups
       - ../../scripts:/app/scripts
+      - ../../pytest.ini:/app/pytest.ini:ro
     depends_on:
       minio:
         condition: service_healthy

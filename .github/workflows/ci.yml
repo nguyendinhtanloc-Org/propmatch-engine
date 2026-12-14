@@ -1,0 +1,49 @@
+name: CI — Lakehouse Tests, Smoke Test & dbt
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  lakehouse-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare .env from template
+        run: cp .env.example .env
+
+      - name: Build & start Lakehouse stack (MinIO, Redpanda, Iceberg REST, ETL, dbt)
+        working-directory: infra/docker
+        run: |
+          docker compose up -d --build minio redpanda iceberg-rest etl dbt
+          for i in $(seq 1 30); do
+            if docker compose exec -T etl python -c "import httpx; r = httpx.get('http://iceberg-rest:8181/v1/config'); assert r.status_code == 200"; then
+              echo "Iceberg REST Catalog is ready"
+              break
+            fi
+            echo "Waiting for Iceberg REST Catalog ($i/30)..."
+            sleep 2
+          done
+
+      - name: Run full pytest suite (Unit + Integration)
+        working-directory: infra/docker
+        run: docker compose exec -T etl pytest -v
+
+      - name: Run End-to-End Smoke Test (Seed -> Redpanda -> Backup -> Silver -> Gold -> Risk -> Eval)
+        working-directory: infra/docker
+        run: docker compose exec -T etl python /app/scripts/smoke_test.py
+
+      - name: Run dbt-duckdb build & data tests
+        working-directory: infra/docker
+        run: docker compose exec -T dbt dbt build --project-dir /app/dbt --profiles-dir /app/dbt
+
+      - name: Tear down stack
+        if: always()
+        working-directory: infra/docker
+        run: docker compose down -v
