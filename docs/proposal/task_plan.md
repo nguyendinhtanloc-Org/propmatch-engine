@@ -155,11 +155,11 @@ Mục tiêu: Thay plain Parquet + script staging thủ công bằng bảng **Apa
 
 ## TUẦN 8 - SPATIAL ANALYTICS & RISK SCORING (DUCKDB SPATIAL + DBT)
 
-- [ ] `src/propmatch/risk/scoring.py` - robust z-score / IQR theo nhóm (`property_type × ward_id × area_bucket × month`)
-- [ ] Nhóm < 20 mẫu -> gắn `risk_score_fallback = true`, không tự suy diễn điểm
-- [ ] `dbt/models/staging/`, `intermediate/`, `marts/price_by_ward.sql`, `audit/` chạy trên `dbt-duckdb` đọc bảng Iceberg Gold
-- [ ] Tích hợp `dbt` vào Dagster qua `dagster-dbt` (chạy `dbt build` + `dbt test` tự động sau Gold)
-- [ ] Jupyter Analytics Notebook: heatmap giá theo phường + phân bố risk score (`folium` / `matplotlib`) đọc trực tiếp từ Gold Iceberg
+- [x] `src/propmatch/risk/scoring.py` - robust z-score / IQR theo nhóm (`property_type × ward_id × area_bucket × month`)
+- [x] Nhóm < 20 mẫu -> gắn `risk_score_fallback = true`, không tự suy diễn điểm
+- [x] `dbt/models/staging/`, `intermediate/`, `marts/price_by_ward.sql`, `audit/` chạy trên `dbt-duckdb` đọc bảng Iceberg Gold
+- [x] Tích hợp `dbt` vào Dagster qua `dagster-dbt` (chạy `dbt build` + `dbt test` tự động sau Gold)
+- [x] Jupyter Analytics Notebook: heatmap giá theo phường + phân bố risk score (`folium` / `matplotlib`) đọc trực tiếp từ Gold Iceberg
 
 **GATE:** Notebook chạy mượt, truy vấn không gian DuckDB Spatial phản hồi < 1 giây, `dbt test` xanh 100% trong Dagster.
 *Bằng chứng:* `reports/week8_spatial_benchmark.json` + notebook xuất HTML/ảnh.

@@ -162,7 +162,12 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
 - **Nguyên nhân**: Server Java bên trong `tabulario/iceberg-rest` cần ~3–5 giây sau khi container start mới mở xong cổng `8181`.
 - **Nguyên tắc tránh lặp**: Với các service cần thời gian khởi động (DB, Broker, REST Catalog), luôn dùng `healthcheck` (`condition: service_healthy`) hoặc retry phía client thay vì chỉ dựa vào `service_started`.
 
+### 5.5 DuckDB v2.0 (trong `dbt-duckdb`) bắt buộc set `geometry_always_xy = true` cho `ST_Distance_Spheroid`
+- **Giai đoạn**: Tuần 8 (`dbt/profiles.yml`, `dbt/models/marts/mart_spatial_nearby.sql`).
+- **Biểu hiện**: `dbt build` báo lỗi runtime ở `ST_Distance_Spheroid` yêu cầu khai báo tường minh `geometry_always_xy`.
+- **Khắc phục**: Thêm `geometry_always_xy: true` vào `settings` trong `dbt/profiles.yml` để DuckDB Spatial hiểu trực tiếp chuẩn GeoParquet `(lon, lat)` mà không cần gọi `ST_FlipCoordinates`. Kết quả: **20/20 models & tests PASS trong 0.80s**.
+
 ---
 
-*Cập nhật lần cuối: `2026-12-14` (Hoàn tất Tuần 7). Tiếp tục bổ sung khi sang Tuần 8–10.*
+*Cập nhật lần cuối: `2026-12-14` (Hoàn tất Tuần 8). Tiếp tục bổ sung khi sang Tuần 9–10.*
 

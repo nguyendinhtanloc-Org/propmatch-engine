@@ -1,0 +1,7 @@
+{
+  "gate": "Week 8 - Spatial Analytics & Risk Scoring",
+  "benchmarked_at": "2026-12-14T09:04:42.508269+00:00",
+  "pairs_within_500m": 1746,
+  "spatial_query_elapsed_ms": 101.87,
+  "under_1_second": true
+}

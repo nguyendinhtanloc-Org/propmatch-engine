@@ -21,6 +21,7 @@ from propmatch.er.gold_writer import build_gold_from_silver
 from propmatch.er.similarity import extract_lat_lon, haversine_meters
 from propmatch.ingest.queue import consume_to_raw, publish_listings
 from propmatch.ingest.synthetic.seed import generate_seed_dataset
+from propmatch.risk.scoring import build_risk_scores_from_gold
 from propmatch.silver.writer import build_silver_from_raw
 
 
@@ -77,6 +78,21 @@ def gold_canonical_listings() -> MaterializeResult:
             "dim_canonical_snapshot_id": MetadataValue.text(
                 str(snaps.get("dim_canonical_listing", {}).get("snapshot_id"))
             ),
+        }
+    )
+
+
+@asset(deps=[gold_canonical_listings], group_name="gold", description="Chấm điểm rủi ro giá bất thường (Robust Z-Score & IQR) -> Gold Iceberg.")
+def gold_risk_scores() -> MaterializeResult:
+    out = build_risk_scores_from_gold()
+    iceberg_meta = out.get("iceberg") or {}
+    return MaterializeResult(
+        metadata={
+            "total_listings": MetadataValue.int(out["total_listings"]),
+            "scored_count": MetadataValue.int(out["scored_count"]),
+            "fallback_count": MetadataValue.int(out["fallback_count"]),
+            "anomaly_count": MetadataValue.int(out["anomaly_count"]),
+            "iceberg_snapshot_id": MetadataValue.text(str(iceberg_meta.get("snapshot_id"))),
         }
     )
 
@@ -146,7 +162,7 @@ daily_propmatch_schedule = ScheduleDefinition(
 )
 
 defs = Definitions(
-    assets=[raw_ingest, raw_cold_backup, silver_observations, gold_canonical_listings],
+    assets=[raw_ingest, raw_cold_backup, silver_observations, gold_canonical_listings, gold_risk_scores],
     asset_checks=[check_row_conservation, check_zero_false_merge],
     jobs=[propmatch_full_job],
     schedules=[daily_propmatch_schedule],

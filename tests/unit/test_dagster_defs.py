@@ -9,6 +9,7 @@ def test_dagster_definitions_load_all_assets_and_checks():
         "raw_cold_backup",
         "silver_observations",
         "gold_canonical_listings",
+        "gold_risk_scores",
     }.issubset(asset_keys)
 
     check_names = {c.name for c in asset_graph.asset_check_keys}
