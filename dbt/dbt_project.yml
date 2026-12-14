@@ -1,0 +1,23 @@
+name: "propmatch_analytics"
+version: "1.0.0"
+config-version: 2
+
+profile: "propmatch_duckdb"
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  propmatch_analytics:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

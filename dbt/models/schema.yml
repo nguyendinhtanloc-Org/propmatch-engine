@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: stg_canonical_listing
+    description: "Bảng Gold canonical listings đọc trực tiếp từ MinIO GeoParquet."
+    columns:
+      - name: canonical_listing_id
+        tests:
+          - unique
+          - not_null
+      - name: property_type
+        tests:
+          - not_null
+
+  - name: stg_fact_observation
+    description: "Bảng Gold fact_observation liên kết từng observation tới canonical_listing_id."
+    columns:
+      - name: observation_id
+        tests:
+          - unique
+          - not_null
+      - name: canonical_listing_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_canonical_listing')
+                field: canonical_listing_id
+
+  - name: stg_risk_scores
+    description: "Bảng điểm rủi ro giá bất thường (Robust Z-Score & IQR)."
+    columns:
+      - name: canonical_listing_id
+        tests:
+          - unique
+          - not_null
+      - name: risk_flag
+        tests:
+          - accepted_values:
+              values: ['normal', 'underpriced_anomaly', 'overpriced_anomaly', 'insufficient_sample', 'missing_price']
+
+  - name: mart_price_by_ward
+    description: "Tổng hợp giá rao và tỷ lệ bất thường theo phường x loại hình."
+    columns:
+      - name: ward_id
+        tests:
+          - not_null
+      - name: listing_count
+        tests:
+          - not_null
+
+  - name: mart_spatial_nearby
+    description: "Mật độ & giá trung vị trong bán kính 500m bằng DuckDB Spatial."
+    columns:
+      - name: canonical_listing_id
+        tests:
+          - unique
+          - not_null

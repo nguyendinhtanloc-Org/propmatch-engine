@@ -1,0 +1,20 @@
+{
+  "dataset": "data/seed/synthetic_seed.jsonl",
+  "n_true_pairs": 452,
+  "n_found_true_pairs": 452,
+  "candidate_recall": 1.0,
+  "gate_recall_ge_85pct": true,
+  "total_possible_pairs": 170236,
+  "pair_reduction_ratio": 0.9294,
+  "n_records": 584,
+  "n_raw_pairs": 17438,
+  "n_unique_pairs": 12025,
+  "dedup_ratio": 0.3104,
+  "n_blocks_subdivided": 0,
+  "n_pairs_dropped_by_subblock": 0,
+  "pass_raw_counts": {
+    "p1": 2911,
+    "p2": 4059,
+    "p3": 10468
+  }
+}
