@@ -4,7 +4,7 @@ HARD_CONFLICT_DIST_M = 500.0
 SOFT_CONFLICT_DIST_M = 100.0
 
 _INCOMPATIBLE_TYPE_GROUPS = [
-    ({"đất", "dat nen", "đất nền"}, {"căn hộ", "chung cư", "phòng trọ", "nhà"}),
+    ({"đất nền", "dat nen", "đất thổ cư", "đất trống", "đất nông nghiệp"}, {"căn hộ", "chung cư", "phòng trọ", "nhà"}),
     ({"mặt bằng", "văn phòng"}, {"phòng trọ", "căn hộ", "chung cư"}),
 ]
 

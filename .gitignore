@@ -241,7 +241,15 @@ infra/minio/data/
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+dbt/.user.yml
 logs/
+
+# macOS
+.DS_Store
+
+# Generated DuckDB & seed artifacts
+data/*.duckdb*
+data/seed/*.jsonl
 
 .agents/skills
 

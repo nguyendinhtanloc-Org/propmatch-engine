@@ -27,6 +27,7 @@ def _find_soft_conflicts(nodes: list[str], records_by_id: dict[str, dict]) -> li
 def refine_and_cluster(
     records: list[dict],
     match_threshold: float = 0.82,
+    min_weight_sum: float = 0.50,
     max_cluster_size: int = 10,
     subblock_limit: int = 1000,
 ) -> dict:
@@ -43,7 +44,7 @@ def refine_and_cluster(
         ctype, _ = classify_conflict(ra, rb)
         if ctype in ("hard_conflict", "same_building"):
             continue
-        res = score_pair(ra, rb)
+        res = score_pair(ra, rb, min_weight_sum=min_weight_sum)
         if res["status"] == "scored" and res["score"] >= match_threshold:
             graph.add_edge(id_a, id_b, score=res["score"])
 

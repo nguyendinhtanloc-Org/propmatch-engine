@@ -89,7 +89,7 @@ flowchart TD
 
 ---
 
-## Tiến độ hiện tại (Hoàn tất Tuần 5 / 10)
+## Tiến độ hoàn thành (10 / 10 Tuần — Hoàn tất)
 
 | Tuần | Hạng mục | Trạng thái | Bằng chứng |
 | :--- | :--- | :--- | :--- |
@@ -97,39 +97,36 @@ flowchart TD
 | **Tuần 2** | Crawler + Checkpoint + State 72h, Silver GeoParquet, DLQ, Pipeline CLI | Hoàn tất | `tests/unit/test_silver_*.py`, `test_ingest_resilience.py` |
 | **Tuần 3** | Overlapping Buckets, 3-Pass Union Blocking, Sub-block Limiter | Hoàn tất | [week3_blocking_eval.json](reports/week3_blocking_eval.json) (`recall=1.0`, `dedup=31.04%`) |
 | **Tuần 4** | Dynamic Similarity, Conflict Classifier, pHash, Human Labeling ($H$) | Hoàn tất | [week4_pilot_synthetic.json](reports/week4_pilot_synthetic.json) (`F1(H)=0.7647`, `P=100%`) |
-| **Tuần 5** | Graph Refinement, Gold MVP (Atomic Promotion), Review Queue & Kill-test | Hoàn tất | [week5_gold_audit.json](reports/week5_gold_audit.json) (`0` hard violation, `52/52` pytest) |
-| **Tuần 6** | **Nâng cấp:** Raw Versioning + Host Cold Backup (`./backups/raw/`) & Multi-Stream Redpanda | Tiếp theo | — |
-| **Tuần 7** | **Nâng cấp:** Apache Iceberg (ACID + Time Travel) & Dagster Orchestration | Kế hoạch | — |
-| **Tuần 8** | Spatial Analytics (DuckDB Spatial + dbt marts trên Iceberg) & Risk Scoring | Kế hoạch | — |
-| **Tuần 9** | Đánh giá thực nghiệm (P/R/F1, B-cubed, Bootstrap 95% CI, Ablation) | Kế hoạch | — |
-| **Tuần 10** | Báo cáo tổng kết, $\ge 8$ ADRs & Smoke Test trên máy sạch ($\le 20$ phút) | Kế hoạch | — |
+| **Tuần 5** | Graph Refinement, Gold MVP (Atomic Promotion), Review Queue & Kill-test | Hoàn tất | [week5_gold_audit.json](reports/week5_gold_audit.json) (`0` hard violation) |
+| **Tuần 6** | Raw Versioning + Host Cold Backup (`./backups/raw/`) & Multi-Stream Redpanda | Hoàn tất | [week6_ingestion_audit.json](reports/week6_ingestion_audit.json), `test_raw_backup_and_redpanda.py` |
+| **Tuần 7** | Apache Iceberg (ACID + Time Travel) & Dagster Orchestration Web UI (`:3000`) | Hoàn tất | `test_iceberg_acid_timetravel.py`, `test_dagster_defs.py` |
+| **Tuần 8** | Risk Scoring (Robust Z-Score/IQR), `dbt-duckdb` Spatial Marts & Folium Notebook | Hoàn tất | [week8_spatial_benchmark.json](reports/week8_spatial_benchmark.json) (`101.87 ms`, `dbt 20/20 PASS`) |
+| **Tuần 9** | Đánh giá thực nghiệm (P/R/F1, B-cubed, ARI, Bootstrap 95% CI, Ablation 4 mức) | Hoàn tất | [week9_evaluation_report.json](reports/week9_evaluation_report.json) (`66/66 pytest`) |
+| **Tuần 10** | Báo cáo tổng kết, 8 ADRs & Smoke Test End-to-End (`7.58s`, \$0) | Hoàn tất | [final_report.md](docs/final_report.md), [docs/adr/](docs/adr/), [smoke_test_timing.log](reports/smoke_test_timing.log) |
 
 ---
 
 ## Bắt đầu nhanh
 
-### 1. Cấu hình môi trường & khởi động Docker
+### 1. Cấu hình môi trường & khởi động cụm 6 container (\$0)
 ```bash
 cp .env.example .env
 cd infra/docker && docker compose up -d
 ```
-- MinIO S3 API: `http://localhost:9000` · MinIO Console: `http://localhost:9001` (mặc định `minioadmin` / `minioadmin`).
+- **Dagster Web UI:** `http://localhost:3000` (Assets → *View global asset lineage* → *Materialize all*)
+- **MinIO Console:** `http://localhost:9001` (`minioadmin` / `minioadmin`) · **S3 API:** `http://localhost:9000`
+- **Iceberg REST Catalog:** `http://localhost:8181` · **Redpanda External:** `localhost:19092`
 
-### 2. Chạy pipeline (trong thư mục `infra/docker/`)
+### 2. Chạy Smoke Test End-to-End, `dbt build` & Toàn bộ 66 Tests (trong `infra/docker/`)
 ```bash
-# Sinh bộ Synthetic Seed (556 tin + 7 loại nhiễu) và đẩy lên MinIO raw/
-docker compose exec etl python -m propmatch.ingest.synthetic.seed
-
-# Chạy từng tầng hoặc tái tạo toàn bộ Silver -> Gold từ Raw
-docker compose exec etl python -m propmatch.pipeline --stage silver
-docker compose exec etl python -m propmatch.pipeline --stage gold
-# Hoặc chạy 1 lệnh:
-docker compose exec etl python -m propmatch.pipeline --replay-from-raw
-```
-
-### 3. Chạy kiểm thử (52 unit + integration tests)
-```bash
+# Chạy toàn bộ 66 unit + integration tests
 docker compose exec etl pytest -v
+
+# Chạy Smoke Test trọn vòng (Seed -> Redpanda -> Backup -> Silver -> Gold -> Risk -> Eval)
+docker compose exec etl python /app/scripts/smoke_test.py
+
+# Build & test dbt-duckdb Spatial Marts (20/20 PASS)
+docker compose exec dbt dbt build --project-dir /app/dbt --profiles-dir /app/dbt
 ```
 
 ### 4. Xem nhanh dữ liệu Gold bằng DuckDB Spatial
@@ -171,8 +168,10 @@ propmatch-engine/
 
 ## Tài liệu quan trọng
 
-- [docs/proposal/proposal.md](docs/proposal/proposal.md) — Đặc tả kỹ thuật duy nhất (Source of Truth).
-- [docs/proposal/task_plan.md](docs/proposal/task_plan.md) — Kế hoạch & checklist 8 tuần kèm tiêu chí Gate.
+- [docs/final_report.md](docs/final_report.md) — **Báo cáo tổng kết hoàn chỉnh** (Kiến trúc, Kết quả thực nghiệm, Ablation Study, Caveats).
+- [docs/adr/](docs/adr/) — **8 Architecture Decision Records (ADR-001 → ADR-008)**.
+- [docs/proposal/proposal.md](docs/proposal/proposal.md) — Đặc tả kỹ thuật duy nhất (Source of Truth v5.0).
+- [docs/proposal/task_plan.md](docs/proposal/task_plan.md) — Kế hoạch & checklist 10 tuần kèm tiêu chí Gate.
 - [docs/lessons_learned.md](docs/lessons_learned.md) — Tổng hợp các lỗi thực tế đã gặp và cách khắc phục.
 - [docs/feasibility/source_decision.md](docs/feasibility/source_decision.md) — Quyết định chọn nguồn dữ liệu Tuần 1.
 

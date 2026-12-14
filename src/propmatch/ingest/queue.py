@@ -70,6 +70,7 @@ def consume_to_raw(
     group_id: str = "propmatch-raw-sink",
     idle_timeout_ms: int = 2000,
     max_messages: int | None = None,
+    raw_prefix: str = "raw",
 ) -> dict:
     """Đọc micro-batch từ Redpanda, ghi append-only lên MinIO Raw rồi mới commit offset."""
     s = get_settings()
@@ -123,7 +124,7 @@ def consume_to_raw(
         if by_source:
             ensure_bucket_exists()
             for src, items in sorted(by_source.items()):
-                key = make_raw_batch_key(src)
+                key = make_raw_batch_key(src, base_prefix=raw_prefix)
                 body = "\n".join(json.dumps(r, ensure_ascii=False) for r in items) + "\n"
                 put_object(key, body)
                 written_keys.append(key)

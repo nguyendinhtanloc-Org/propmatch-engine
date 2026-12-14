@@ -67,6 +67,7 @@ services:
       - ../../config:/app/config
       - ../../tests:/app/tests
       - ../../backups:/app/backups
+      - ../../scripts:/app/scripts
     depends_on:
       minio:
         condition: service_healthy

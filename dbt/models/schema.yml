@@ -23,8 +23,9 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('stg_canonical_listing')
-              field: canonical_listing_id
+              arguments:
+                to: ref('stg_canonical_listing')
+                field: canonical_listing_id
 
   - name: stg_risk_scores
     description: "Bảng điểm rủi ro giá bất thường (Robust Z-Score & IQR)."

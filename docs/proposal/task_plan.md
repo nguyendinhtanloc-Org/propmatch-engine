@@ -168,12 +168,12 @@ Mục tiêu: Thay plain Parquet + script staging thủ công bằng bảng **Apa
 
 ## TUẦN 9 - ĐÁNH GIÁ THỰC NGHIỆM & METRICS
 
-- [ ] `src/propmatch/evaluation/metrics.py` - pair P/R/F1, B-cubed, Rand index, đếm False Merge / False Split
-- [ ] Báo cáo RIÊNG tập Synthetic $S$ (candidate recall, boundary, pipeline proof) và tập Human $H$ (P/R/F1) - KHÔNG trộn
-- [ ] Tính Bootstrap 95% Confidence Interval cho F1 trên tập $H$ -> `reports/f1_human_report.json`
-- [ ] F1 phân tầng theo `available_weight_sum` (>= 0.75 / 0.50–0.75 / < 0.50)
-- [ ] Ablation 3 mức: baseline / +geo / +text (cùng test set, cùng candidate gen)
-- [ ] Xuất file log kiểm toán, test matrix và danh sách caveat vào `reports/`
+- [x] `src/propmatch/evaluation/metrics.py` - pair P/R/F1, B-cubed, Rand index, đếm False Merge / False Split
+- [x] Báo cáo RIÊNG tập Synthetic $S$ (candidate recall, boundary, pipeline proof) và tập Human $H$ (P/R/F1) - KHÔNG trộn
+- [x] Tính Bootstrap 95% Confidence Interval cho F1 trên tập $H$ -> `reports/f1_human_report.json`
+- [x] F1 phân tầng theo `available_weight_sum` (>= 0.75 / 0.50–0.75 / < 0.50)
+- [x] Ablation 3 mức: baseline / +geo / +text (cùng test set, cùng candidate gen)
+- [x] Xuất file log kiểm toán, test matrix và danh sách caveat vào `reports/`
 
 **GATE:** Báo cáo thực nghiệm có đủ số liệu định lượng + Bootstrap 95% CI, tách riêng $S$ và $H$, ablation hoàn tất.
 *Bằng chứng:* `reports/f1_human_report.json` + test matrix.
@@ -182,12 +182,12 @@ Mục tiêu: Thay plain Parquet + script staging thủ công bằng bảng **Apa
 
 ## TUẦN 10 - BÁO CÁO, ADRs & SMOKE TEST TRÊN MÁY SẠCH
 
-- [ ] Viết báo cáo hoàn chỉnh: Vấn đề, Kiến trúc Production Lakehouse v5.0, Thuật toán ER, Đánh giá thực nghiệm, Hạn chế
-- [ ] Viết $\ge 8$ ADR trong `docs/adr/` (bắt buộc gồm: ADR Redpanda Multi-Stream, ADR Apache Iceberg vs Plain Parquet, ADR Raw Versioning & Cold Backup, ADR Dagster Orchestration, ADR DuckDB Spatial vs PostGIS, ADR Ngưỡng RAM single-node)
-- [ ] Smoke test trên máy sạch: `docker compose up -d` -> seed/Redpanda -> Dagster full pipeline (Raw -> Backup -> Silver Iceberg -> Gold Iceberg -> dbt -> Report) $\le 20$ phút -> log vào `reports/smoke_test_timing.log`
-- [ ] Kiểm tra tổng chi phí = \$0 (toàn bộ service mã nguồn mở trong `docker-compose.yml`)
-- [ ] Toàn bộ `pytest` + `dbt test` + Dagster Asset Checks xanh 100% trước khi push
-- [ ] Hoàn thiện `README.md` và push GitHub sẵn sàng đưa vào CV & bảo vệ đồ án
+- [x] Viết báo cáo hoàn chỉnh: Vấn đề, Kiến trúc Production Lakehouse v5.0, Thuật toán ER, Đánh giá thực nghiệm, Hạn chế
+- [x] Viết $\ge 8$ ADR trong `docs/adr/` (bắt buộc gồm: ADR Redpanda Multi-Stream, ADR Apache Iceberg vs Plain Parquet, ADR Raw Versioning & Cold Backup, ADR Dagster Orchestration, ADR DuckDB Spatial vs PostGIS, ADR Ngưỡng RAM single-node)
+- [x] Smoke test trên máy sạch: `docker compose up -d` -> seed/Redpanda -> Dagster full pipeline (Raw -> Backup -> Silver Iceberg -> Gold Iceberg -> dbt -> Report) $\le 20$ phút -> log vào `reports/smoke_test_timing.log`
+- [x] Kiểm tra tổng chi phí = \$0 (toàn bộ service mã nguồn mở trong `docker-compose.yml`)
+- [x] Toàn bộ `pytest` + `dbt test` + Dagster Asset Checks xanh 100% trước khi push
+- [x] Hoàn thiện `README.md` và push GitHub sẵn sàng đưa vào CV & bảo vệ đồ án
 
 ---
 

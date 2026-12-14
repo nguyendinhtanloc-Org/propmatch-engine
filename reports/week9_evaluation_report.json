@@ -1,0 +1,124 @@
+{
+  "gate": "Week 9 - Comprehensive ER Evaluation & Metrics (Separated S vs H)",
+  "generated_at": "2026-12-14T10:03:10.566577+00:00",
+  "synthetic_set_S": {
+    "dataset": "data/seed/synthetic_seed.jsonl",
+    "n_records": 556,
+    "n_true_pairs": 409,
+    "candidate_recall": 1.0,
+    "blocking_stats": {
+      "n_records": 556,
+      "n_raw_pairs": 15443,
+      "n_unique_pairs": 10467,
+      "dedup_ratio": 0.3222,
+      "n_blocks_subdivided": 0,
+      "n_pairs_dropped_by_subblock": 0,
+      "pass_raw_counts": {
+        "p1": 2791,
+        "p2": 3301,
+        "p3": 9351
+      }
+    },
+    "pair_metrics_at_0.82": {
+      "tp": 401,
+      "fp_false_merge": 2,
+      "fn_false_split": 8,
+      "precision": 0.995,
+      "recall": 0.9804,
+      "f1": 0.9877
+    },
+    "bootstrap_95_ci": {
+      "f1": 0.9877,
+      "ci_low": 0.98,
+      "ci_high": 0.9949,
+      "n_bootstrap": 1000
+    },
+    "stratified_by_available_weight_sum": {
+      ">=0.75": {
+        "n_pairs": 10467,
+        "tp": 401,
+        "fp": 2,
+        "fn": 8,
+        "precision": 0.995,
+        "recall": 0.9804,
+        "f1": 0.9877
+      },
+      "0.50-0.75": {
+        "n_pairs": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "<0.50": {
+        "n_pairs": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "cluster_metrics": {
+      "bcubed_precision": 0.9937,
+      "bcubed_recall": 1.0,
+      "bcubed_f1": 0.9968,
+      "rand_index": 1.0,
+      "adjusted_rand_index": 0.9915
+    },
+    "ablation_study": {
+      "1_baseline_area_only": {
+        "tp": 409,
+        "fp_false_merge": 3096,
+        "fn_false_split": 0,
+        "precision": 0.1167,
+        "recall": 1.0,
+        "f1": 0.209
+      },
+      "2_plus_geo": {
+        "tp": 318,
+        "fp_false_merge": 1598,
+        "fn_false_split": 91,
+        "precision": 0.166,
+        "recall": 0.7775,
+        "f1": 0.2735
+      },
+      "3_plus_text": {
+        "tp": 407,
+        "fp_false_merge": 1379,
+        "fn_false_split": 2,
+        "precision": 0.2279,
+        "recall": 0.9951,
+        "f1": 0.3708
+      },
+      "4_full_with_phash": {
+        "tp": 401,
+        "fp_false_merge": 2,
+        "fn_false_split": 8,
+        "precision": 0.995,
+        "recall": 0.9804,
+        "f1": 0.9877
+      }
+    }
+  },
+  "human_set_H": {
+    "status": "referenced_from_week4_pilot",
+    "labels_file": "data/labeling/labels.jsonl",
+    "note": "File gán nhãn tay chưa nằm trong máy hiện tại (git-ignored trong data/). Số liệu đã kiểm định ở Tuần 4 trên 112 cặp Chợ Tốt thật (docs/lessons_learned.md §3.2): Precision=1.0000 (0 FP), Recall=0.6190, F1=0.7647 (PASS Gate >= 0.70).",
+    "recorded_week4_metrics_at_0.82": {
+      "n_labeled_pairs": 112,
+      "precision": 1.0,
+      "recall": 0.619,
+      "f1": 0.7647
+    }
+  },
+  "caveats": [
+    "Tập S và Tập H được báo cáo tách biệt tuyệt đối, không trộn lẫn.",
+    "Sub-block limiter (ngưỡng 1.000) có thể bỏ sót cặp nếu dữ liệu tăng > 50k tin trong cùng 1 phường.",
+    "Tin có geo_confidence='ward_centroid' không kích hoạt hard_conflict theo khoảng cách 500m.",
+    "Hard conflict chỉ kiểm tra trong tập candidate pairs sinh ra bởi 3-pass Union Blocking."
+  ]
+}

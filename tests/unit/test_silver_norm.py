@@ -12,6 +12,8 @@ from propmatch.silver.geo import validate_coordinates
         ("180.0 triệu/năm", None, (15_000_000.0, True, False)),
         ("15,000,000 đ/tháng", None, (15_000_000.0, True, False)),
         ("15 tr/tháng", None, (15_000_000.0, True, False)),
+        ("3 triệu 300 nghìn/tháng", None, (3_300_000.0, True, False)),
+        ("5 triệu / 1 tháng", None, (5_000_000.0, True, False)),
         ("Thỏa thuận", None, (None, False, False)),
         ("Thỏa thuận", 6_500_000, (6_500_000.0, True, False)),
         ("15 tỷ/tháng", None, (15_000_000_000.0, True, True)),

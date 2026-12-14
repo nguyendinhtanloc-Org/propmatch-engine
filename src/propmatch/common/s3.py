@@ -101,8 +101,9 @@ def list_objects(prefix: str) -> list[str]:
                 keys.append(obj["Key"])
     return keys
 
-def make_raw_batch_key(source: str, dt: datetime | None = None) -> str:
+def make_raw_batch_key(source: str, dt: datetime | None = None, base_prefix: str = "raw") -> str:
     """Tạo key Raw append-only theo partition ngày nghiệp vụ VN (UTC+7), không bao giờ ghi đè nhau."""
     ts = dt.astimezone(VN_TZ) if dt is not None else datetime.now(VN_TZ)
     date_str = ts.strftime("%Y-%m-%d")
-    return f"raw/source={source}/dt={date_str}/batch_{uuid.uuid4().hex[:12]}.jsonl"
+    prefix_clean = base_prefix.rstrip("/")
+    return f"{prefix_clean}/source={source}/dt={date_str}/batch_{uuid.uuid4().hex[:12]}.jsonl"

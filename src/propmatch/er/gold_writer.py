@@ -78,6 +78,7 @@ def build_gold_from_silver(silver_key: str = SILVER_KEY, _fail_validation: bool 
     er_out = refine_and_cluster(
         records,
         match_threshold=s.er_match_threshold,
+        min_weight_sum=s.er_min_weight_sum,
         max_cluster_size=s.er_max_cluster_size,
         subblock_limit=s.er_subblock_limit,
     )
@@ -185,6 +186,8 @@ def build_gold_from_silver(silver_key: str = SILVER_KEY, _fail_validation: bool 
         # Bước 3: Atomic Promotion sang Gold + Iceberg ACID Snapshots + ghi manifest.json
         for target_key, content in staged_files.items():
             put_atomic(target_key, content)
+        if not review_rows:
+            _cleanup_prefix("review_queue/flagged_clusters.parquet")
 
         dim_iceberg_df = pd.DataFrame([{**r, "geometry_wkb": wkb} for r, wkb in zip(dim_rows, dim_wkb)])
         if "ward_id" in dim_iceberg_df.columns:

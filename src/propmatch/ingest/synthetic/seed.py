@@ -120,10 +120,10 @@ def generate_seed_dataset(n_canonical: int = 250, duplicate_prob: float = 0.8) -
         ]
         mock_hashes = [f"phash_{idx}_{i}" for i in range(len(mock_images))]
 
-        # 1. Bản ghi gốc (Source A)
+        # 1. Bản ghi gốc (Source A) — ghim timestamp cố định để replay/smoke_test idempotent 100%
         primary_source = random.choice(SOURCES)
         source_id = f"{primary_source}_{100000 + idx}"
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = "2026-01-15T00:00:00+00:00"
 
         root_record = {
             "canonical_ground_truth_id": canonical_uuid,

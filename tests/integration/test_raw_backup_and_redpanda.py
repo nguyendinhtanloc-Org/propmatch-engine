@@ -57,8 +57,8 @@ def test_redpanda_multistream_concurrent_producers_no_data_loss():
 
     assert sum(r["n_published"] for r in results) == len(sources) * per_source
 
-    # Consumer gom về MinIO Raw (append-only theo từng source)
-    sink = consume_to_raw(topic=topic, group_id=group_id, idle_timeout_ms=3000)
+    # Consumer gom về MinIO prefix test riêng (không làm bẩn raw/ thật)
+    sink = consume_to_raw(topic=topic, group_id=group_id, idle_timeout_ms=3000, raw_prefix="_test_raw")
     assert sink["n_consumed"] == 60
     assert sink["n_dlq"] == 0
     assert len(sink["written_keys"]) == 3
@@ -72,5 +72,5 @@ def test_redpanda_multistream_concurrent_producers_no_data_loss():
     assert len(seen_ids) == 60
 
     # Gọi consumer lần 2 phải trả về 0 (chứng minh offset đã commit)
-    sink_again = consume_to_raw(topic=topic, group_id=group_id, idle_timeout_ms=1500)
+    sink_again = consume_to_raw(topic=topic, group_id=group_id, idle_timeout_ms=1500, raw_prefix="_test_raw")
     assert sink_again["n_consumed"] == 0

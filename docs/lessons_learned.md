@@ -169,5 +169,20 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
 
 ---
 
-*Cập nhật lần cuối: `2026-12-14` (Hoàn tất Tuần 8). Tiếp tục bổ sung khi sang Tuần 9–10.*
+## 6. Kiểm toán tổng thể trước Release (Pre-Push Audit — Tuần 10)
+
+### 6.1 Rò rỉ dữ liệu test vào `raw/` thật & `datetime.now()` trong `seed.py` làm phình cụm vượt `max_cluster_size`
+- **Biểu hiện**: Chạy lặp lại integration test và `smoke_test.py` khiến `silver_valid` phình từ `556` lên `3.441`, `n_dlq` vọt lên `461`, và `gold_canonical` tụt từ `221` xuống `150`.
+- **Nguyên nhân**: (1) Test Redpanda ghi bản ghi giả thẳng vào `raw/` thật; (2) `generate_seed_dataset()` gắn `crawled_at = datetime.now()` mới mỗi lần chạy làm đổi `raw_payload_hash` → sinh `observation_id` mới cho cùng 1 tin, khiến cụm phình `> 10` và bị đẩy sang `review_queue`.
+- **Khắc phục**: Thêm tham số `raw_prefix` cho `consume_to_raw()` (test ghi riêng vào `_test_raw/`), và ghim timestamp cố định trong `generate_seed_dataset()` để replay/smoke test đạt Idempotent 100%.
+
+### 6.2 Sót file `review_queue` cũ, bẫy chuỗi con `"nhà đất"` và cộng thừa số kỳ hạn trong `normalize_price`
+- **Khắc phục**:
+  1. Trong `gold_writer.py`, chủ động xoá `review_queue/flagged_clusters.parquet` cũ khi đợt chạy mới có `review_rows == []` để `check_row_conservation` không đọc nhầm file cũ.
+  2. Trong `conflicts.py`, đổi từ khóa đơn `"đất"` thành `"đất nền"`, `"đất thổ cư"`, `"đất trống"` để `"Nhà đất"` không tự xung đột với chính nó.
+  3. Trong `silver/price.py`, khi chuỗi giá đã có cụm kèm đơn vị tiền (`"5 triệu / 1 tháng"`), bỏ qua các số đứng trơ không kèm đơn vị tiền để không cộng nhầm thành `5_000_001`.
+
+---
+
+*Cập nhật lần cuối: `2026-12-14` (Hoàn tất 10/10 Tuần & Pre-Release Audit).*
 

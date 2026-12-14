@@ -35,7 +35,9 @@ def normalize_price(
         terms = _TERM_RE.findall(text)
         
         if terms:
-            amount = sum(_parse_number(n) * _UNIT_MULT.get(u, 1) for n, u in terms)
+            has_unit = any(u for _, u in terms)
+            active_terms = [(n, u) for n, u in terms if u] if has_unit else terms
+            amount = sum(_parse_number(n) * _UNIT_MULT.get(u, 1) for n, u in active_terms)
             if "năm" in text or "/nam" in text:
                 amount /= 12.0
             elif "ngày" in text or "/ngay" in text:

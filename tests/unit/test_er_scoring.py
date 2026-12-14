@@ -67,6 +67,12 @@ def test_hard_conflict_incompatible_property_type():
     b = {"property_type": "Căn hộ chung cư", "geo_confidence": "unknown"}
     assert classify_conflict(a, b)[0] == "hard_conflict"
 
+    # "Nhà đất" không được tự xung đột với chính nó hoặc với "Nhà riêng"
+    nd1 = {"property_type": "Nhà đất cho thuê", "geo_confidence": "unknown"}
+    nd2 = {"property_type": "Nhà riêng", "geo_confidence": "unknown"}
+    assert classify_conflict(nd1, nd1)[0] != "hard_conflict"
+    assert classify_conflict(nd1, nd2)[0] != "hard_conflict"
+
 
 def test_same_building_close_but_different_unit():
     a = {"latitude": 10.7769, "longitude": 106.7009, "geo_confidence": "high_confidence", "area_m2": 35.0, "price_vnd_per_month": 8_000_000}
