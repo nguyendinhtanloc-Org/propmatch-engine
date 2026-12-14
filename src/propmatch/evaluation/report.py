@@ -15,6 +15,7 @@ from propmatch.evaluation.metrics import (
     pair_metrics,
     stratified_f1_by_weight,
 )
+from propmatch.ingest.synthetic.seed import generate_seed_dataset
 from propmatch.silver.writer import transform_raw_record
 
 SEED_PATH = Path("data/seed/synthetic_seed.jsonl")
@@ -34,6 +35,14 @@ def _ablation_score(features: dict[str, float], active_keys: tuple[str, ...]) ->
 
 def evaluate_synthetic_dataset(seed_path: Path = SEED_PATH, threshold: float = 0.82) -> dict:
     """Đánh giá đầy đủ trên Tập Synthetic S (tách biệt hoàn toàn với Tập Human H)."""
+    if not seed_path.exists():
+        seed_path.parent.mkdir(parents=True, exist_ok=True)
+        listings = generate_seed_dataset(n_canonical=250, duplicate_prob=0.85)
+        seed_path.write_text(
+            "\n".join(json.dumps(item, ensure_ascii=False) for item in listings) + "\n",
+            encoding="utf-8",
+        )
+
     records_by_id: dict[str, dict] = {}
     true_labels: dict[str, str] = {}
     truth_groups: dict[str, list[str]] = defaultdict(list)
