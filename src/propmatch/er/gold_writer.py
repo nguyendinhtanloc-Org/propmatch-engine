@@ -8,9 +8,11 @@ import uuid
 
 import geopandas as gpd
 import pandas as pd
+import pyarrow as pa
 from shapely.geometry import Point
 
 from propmatch.common.config import get_settings
+from propmatch.common.iceberg import overwrite_iceberg_table
 from propmatch.common.s3 import get_object, get_s3_client, list_objects, put_atomic, put_object
 from propmatch.er.clustering import refine_and_cluster
 from propmatch.er.similarity import extract_lat_lon
@@ -153,7 +155,8 @@ def build_gold_from_silver(silver_key: str = SILVER_KEY, _fail_validation: bool 
         for item in er_out["review_queue"]
     ]
 
-    # 2. Bước Staging -> Validation Gate -> Atomic Promotion
+    # 2. Bước Staging -> Validation Gate -> Atomic Promotion (+ Apache Iceberg ACID)
+    dim_wkb = [r["_geom"].wkb if r.get("_geom") is not None else None for r in dim_rows]
     staging_prefix = f"gold/_staging_{uuid.uuid4().hex[:8]}/"
     staged_files = {
         "gold/dim_canonical_listing.parquet": _to_parquet_bytes(dim_rows, geo=True),
@@ -179,9 +182,29 @@ def build_gold_from_silver(silver_key: str = SILVER_KEY, _fail_validation: bool 
         if gold_obs & review_obs:
             raise ValueError("Validation Gate failed: observation overlap between Gold and review_queue")
 
-        # Bước 3: Atomic Promotion sang Gold + ghi manifest.json
+        # Bước 3: Atomic Promotion sang Gold + Iceberg ACID Snapshots + ghi manifest.json
         for target_key, content in staged_files.items():
             put_atomic(target_key, content)
+
+        dim_iceberg_df = pd.DataFrame([{**r, "geometry_wkb": wkb} for r, wkb in zip(dim_rows, dim_wkb)])
+        if "ward_id" in dim_iceberg_df.columns:
+            dim_iceberg_df["ward_id"] = dim_iceberg_df["ward_id"].astype("Int64")
+        iceberg_snapshots = {
+            "dim_canonical_listing": overwrite_iceberg_table(
+                "gold", "dim_canonical_listing", pa.Table.from_pandas(dim_iceberg_df, preserve_index=False)
+            ),
+            "fact_observation": overwrite_iceberg_table(
+                "gold", "fact_observation", pa.Table.from_pandas(pd.DataFrame(fact_rows), preserve_index=False)
+            ),
+        }
+        if dim_ward_rows:
+            iceberg_snapshots["dim_ward"] = overwrite_iceberg_table(
+                "gold", "dim_ward", pa.Table.from_pandas(pd.DataFrame(dim_ward_rows), preserve_index=False)
+            )
+        if review_rows:
+            iceberg_snapshots["review_queue"] = overwrite_iceberg_table(
+                "review_queue", "flagged_clusters", pa.Table.from_pandas(pd.DataFrame(review_rows), preserve_index=False)
+            )
 
         checksums = {
             "dim_canonical_listing": _logical_checksum(dim_checksum_rows, "canonical_listing_id"),
@@ -197,6 +220,7 @@ def build_gold_from_silver(silver_key: str = SILVER_KEY, _fail_validation: bool 
                 "review_queue": len(review_rows),
             },
             "logical_checksums": checksums,
+            "iceberg_snapshots": iceberg_snapshots,
             "er_stats": er_out["stats"],
         }
         put_atomic("gold/manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))

@@ -35,6 +35,22 @@ services:
       interval: 5s
       retries: 15
 
+  iceberg-rest:
+    image: tabulario/iceberg-rest:1.6.0
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-minioadmin}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      CATALOG_WAREHOUSE: s3://propmatch/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    ports:
+      - "8181:8181"
+    depends_on:
+      minio:
+        condition: service_healthy
+
   etl:
     build:
       context: ../..
@@ -74,5 +90,34 @@ services:
         condition: service_healthy
     command: ["sleep", "infinity"]
 
+  dagster:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.etl
+    env_file:
+      - ../../.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DAGSTER_HOME: /opt/dagster/dagster_home
+    volumes:
+      - ../../src:/app/src
+      - ../../data:/app/data
+      - ../../reports:/app/reports
+      - ../../config:/app/config
+      - ../../backups:/app/backups
+      - dagster_home:/opt/dagster/dagster_home
+      - ./dagster.yaml:/opt/dagster/dagster_home/dagster.yaml:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      minio:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      iceberg-rest:
+        condition: service_started
+    command: ["dagster", "dev", "-h", "0.0.0.0", "-p", "3000", "-m", "propmatch.orchestration.definitions"]
+
 volumes:
   minio_data:
+  dagster_home:

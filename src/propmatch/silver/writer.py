@@ -5,9 +5,12 @@ import json
 import traceback
 
 import geopandas as gpd
+import pandas as pd
+import pyarrow as pa
 from pydantic import ValidationError
 from shapely.geometry import Point
 
+from propmatch.common.iceberg import overwrite_iceberg_table
 from propmatch.common.s3 import get_object, list_objects, put_atomic
 from propmatch.silver.address import normalize_street
 from propmatch.silver.dead_letter import make_dlq_entry, write_dead_letters
@@ -109,6 +112,15 @@ def build_silver_from_raw(raw_prefix: str = "raw/") -> dict:
     gdf.to_parquet(buf, index=False)
     put_atomic(SILVER_KEY, buf.getvalue())
 
+    iceberg_meta = None
+    if rows:
+        iceberg_rows = [
+            {**r, "geometry_wkb": g.wkb if g is not None else None}
+            for r, g in zip(df_rows, geometries)
+        ]
+        arrow_tbl = pa.Table.from_pandas(pd.DataFrame(iceberg_rows), preserve_index=False)
+        iceberg_meta = overwrite_iceberg_table("silver", "observations", arrow_tbl)
+
     return {
         "raw_files": len(raw_keys),
         "n_valid": len(rows),
@@ -116,6 +128,7 @@ def build_silver_from_raw(raw_prefix: str = "raw/") -> dict:
         "dlq_keys": dlq_keys,
         "silver_key": SILVER_KEY,
         "logical_checksum": checksum,
+        "iceberg": iceberg_meta,
     }
 
 

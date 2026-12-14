@@ -135,18 +135,18 @@ Mục tiêu: Chống mất dữ liệu Raw khi lỗi Docker volume và xử lý 
 Mục tiêu: Thay plain Parquet + script staging thủ công bằng bảng **Apache Iceberg** (ACID, OCC, Time Travel) và điều phối toàn bộ pipeline trên **Dagster Web UI**.
 
 ### Apache Iceberg Lakehouse (Silver & Gold)
-- [ ] Thêm **Iceberg REST Catalog** nhẹ (ví dụ `tabulario/iceberg-rest` hoặc SQL catalog trỏ vào MinIO) vào `infra/docker/docker-compose.yml`
-- [ ] Cài `pyiceberg` vào `requirements.txt` và viết `src/propmatch/common/iceberg.py` (quản lý catalog, namespace `silver` / `gold`, helper `expire_snapshots`)
-- [ ] Migrate `silver/writer.py` ghi bảng Iceberg `silver.observations` (lưu cột `geometry_wkb` chuẩn WKB + Schema Enforcement + ACID commit)
-- [ ] Migrate `er/gold_writer.py` ghi bảng Iceberg `gold.dim_canonical_listing`, `gold.fact_observation`, `gold.dim_ward`, `review_queue.flagged_clusters` (thay copy/delete `_staging_` thủ công bằng Iceberg ACID snapshot)
-- [ ] Kiểm chứng DuckDB Spatial đọc trực tiếp bảng Iceberg trên MinIO (`iceberg_scan` + `ST_GeomFromWKB` + `ST_FlipCoordinates`)
-- [ ] Test ACID & Time Travel: ghi snapshot v1 -> ghi snapshot v2 -> rollback/query lại v1 nguyên vẹn; test concurrent write (OCC) không corrupt bảng
+- [x] Thêm **Iceberg REST Catalog** nhẹ (ví dụ `tabulario/iceberg-rest` hoặc SQL catalog trỏ vào MinIO) vào `infra/docker/docker-compose.yml`
+- [x] Cài `pyiceberg` vào `requirements.txt` và viết `src/propmatch/common/iceberg.py` (quản lý catalog, namespace `silver` / `gold`, helper `expire_snapshots`)
+- [x] Migrate `silver/writer.py` ghi bảng Iceberg `silver.observations` (lưu cột `geometry_wkb` chuẩn WKB + Schema Enforcement + ACID commit)
+- [x] Migrate `er/gold_writer.py` ghi bảng Iceberg `gold.dim_canonical_listing`, `gold.fact_observation`, `gold.dim_ward`, `review_queue.flagged_clusters` (thay copy/delete `_staging_` thủ công bằng Iceberg ACID snapshot)
+- [x] Kiểm chứng DuckDB Spatial đọc trực tiếp bảng Iceberg trên MinIO (`iceberg_scan` + `ST_GeomFromWKB` + `ST_FlipCoordinates`)
+- [x] Test ACID & Time Travel: ghi snapshot v1 -> ghi snapshot v2 -> rollback/query lại v1 nguyên vẹn; test concurrent write (OCC) không corrupt bảng
 
 ### Asset-Centric Orchestration với Dagster
-- [ ] Thêm service `dagster` (Web UI port `3000`) vào `infra/docker/docker-compose.yml`
-- [ ] Định nghĩa Software-Defined Assets trong `src/propmatch/orchestration/`: `raw_ingest` -> `raw_backup` -> `silver_observations` -> `gold_canonical` -> `dbt_marts`
-- [ ] Cấu hình **Concurrency Lock** (không cho 2 job build Silver/Gold đè nhau), retry policy và schedule định kỳ
-- [ ] Viết **Dagster Asset Checks** (Circuit Breakers): `check_dlq_threshold`, `check_row_conservation`, `check_zero_false_merge`
+- [x] Thêm service `dagster` (Web UI port `3000`) vào `infra/docker/docker-compose.yml`
+- [x] Định nghĩa Software-Defined Assets trong `src/propmatch/orchestration/`: `raw_ingest` -> `raw_backup` -> `silver_observations` -> `gold_canonical` -> `dbt_marts`
+- [x] Cấu hình **Concurrency Lock** (không cho 2 job build Silver/Gold đè nhau), retry policy và schedule định kỳ
+- [x] Viết **Dagster Asset Checks** (Circuit Breakers): `check_dlq_threshold`, `check_row_conservation`, `check_zero_false_merge`
 
 **GATE:** Bảng Iceberg chạy ACID + Time Travel OK, DuckDB Spatial đọc trực tiếp Iceberg < 1s, Dagster chạy trọn DAG + Asset Checks xanh trên Web UI.
 *Bằng chứng:* `tests/integration/test_iceberg_acid_timetravel.py` pass + `reports/week7_iceberg_dagster_audit.json`.

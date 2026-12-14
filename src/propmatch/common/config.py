@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     kafka_topic_raw: str = "listings.raw"
     kafka_topic_dlq: str = "listings.dlq"
 
+    # Apache Iceberg REST Catalog (v5.0)
+    iceberg_rest_uri: str = "http://iceberg-rest:8181"
+    iceberg_warehouse: str = "s3://propmatch/warehouse"
+
     # Crawler Settings
     crawl_rate_limit_seconds: float = 2.0
     crawl_max_retries: int = 3

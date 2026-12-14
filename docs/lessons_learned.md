@@ -131,7 +131,38 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
   3. Kết hợp MinIO Bucket Versioning + Host Cold Backup `./backups/raw/` (`common/backup.py`) tách rời Docker volume `minio_data`.
 - **Nguyên tắc tránh lặp**: Không bao giờ để `KafkaProducer` ở cấu hình mặc định `retries=0` và không bao giờ tin tưởng `producer.flush()` mà không gọi `future.get()`.
 
+### 4.2 Lệch ngày partition `dt=YYYY-MM-DD` và giờ log container khi chạy mặc định UTC
+- **Giai đoạn**: Tuần 6 (`common/s3.py`, `silver/dead_letter.py`, `infra/docker/docker-compose.yml`).
+- **Biểu hiện**: Log và `backup_manifest.json` hiển thị 06:41 UTC thay vì 13:41 giờ VN; nếu chạy crawl lúc `00:00–06:59` giờ VN, partition ngày theo UTC sẽ bị ghi lùi về ngày hôm qua.
+- **Khắc phục (chuẩn DE quốc tế — *Store UTC, Partition & Display Local*)**: Giữ toàn bộ event timestamp trong dữ liệu ở UTC (`+00:00`), thêm `TZ: Asia/Ho_Chi_Minh` cho container `etl`/`dbt`/`dagster` trong `docker-compose.yml`, và dùng `VN_TZ = timezone(timedelta(hours=7))` cho tên partition ngày (`make_raw_batch_key`, `dead_letter`).
+
 ---
 
-*Cập nhật lần cuối: `2026-12-14` (Tuần 6). Tiếp tục bổ sung khi sang Tuần 7–10.*
+## 5. Apache Iceberg & Dagster Orchestration
+
+### 5.1 `tabulario/iceberg-rest:1.6.0` trả `400 Bad Request` cho `catalog.table_exists()` (`HEAD`)
+- **Giai đoạn**: Tuần 7 (`common/iceberg.py`).
+- **Nguyên nhân**: `pyiceberg==0.9.0` gọi HTTP `HEAD` trong `table_exists()`, nhưng bản REST server `1.6.0` không hỗ trợ `HEAD` ở endpoint này.
+- **Khắc phục**: Dùng `try: catalog.load_table(id)` (`GET`) / `except NoSuchTableError: catalog.create_table(...)`.
+
+### 5.2 Pandas tự ép cột `int` chứa `None` thành `float64`, bị Apache Iceberg Schema Enforcement chặn
+- **Giai đoạn**: Tuần 7 (`er/gold_writer.py` ↔ `common/iceberg.py` — phát hiện ngay trên Dagster Web UI).
+- **Biểu hiện**: `ValueError: Mismatch in fields: Table field ward_id: optional long vs Dataframe field ward_id: optional double`.
+- **Nguyên nhân**: Lần tạo bảng đầu trên mẫu test không có `None` nên Iceberg tạo `ward_id: long`; lần chạy dữ liệu thật có `ward_id=None`, Pandas tự đổi cả cột sang `float64`.
+- **Khắc phục**: Ép `ward_id` sang Pandas nullable integer `Int64` trong `gold_writer.py` và bổ sung `_align_to_table_schema()` trong `iceberg.py` để căn chỉnh kiểu cột về đúng schema Iceberg hiện có trước khi `overwrite()`.
+
+### 5.3 Apache Iceberg v2 từ chối `timestamp[ns]` & `list<null>` từ Pandas/PyArrow
+- **Giai đoạn**: Tuần 7 (`common/iceberg.py`).
+- **Nguyên nhân**: Pandas/PyArrow mặc định tạo cột thời gian độ chính xác nanosecond (`timestamp[ns]`) và cột list rỗng thành `list<null>`, trong khi chuẩn Iceberg v2 chỉ hỗ trợ tối đa microsecond (`timestamp[us]`) và yêu cầu kiểu phần tử rõ ràng.
+- **Khắc phục**: Viết hàm `_normalize_arrow_for_iceberg()` tự động ép `timestamp[ns] → timestamp[us]`, `null → string`, và `list<null> → list<string>` trước khi tạo/ghi bảng.
+
+### 5.4 `service_started` trong Docker Compose không đồng nghĩa service đã sẵn sàng nhận kết nối
+- **Giai đoạn**: Tuần 7 (`iceberg-rest`).
+- **Biểu hiện**: Gọi `GET http://iceberg-rest:8181/v1/config` ngay sau khi container báo `Started` gặp `httpcore.ConnectError: [Errno 111] Connection refused`.
+- **Nguyên nhân**: Server Java bên trong `tabulario/iceberg-rest` cần ~3–5 giây sau khi container start mới mở xong cổng `8181`.
+- **Nguyên tắc tránh lặp**: Với các service cần thời gian khởi động (DB, Broker, REST Catalog), luôn dùng `healthcheck` (`condition: service_healthy`) hoặc retry phía client thay vì chỉ dựa vào `service_started`.
+
+---
+
+*Cập nhật lần cuối: `2026-12-14` (Hoàn tất Tuần 7). Tiếp tục bổ sung khi sang Tuần 8–10.*
 

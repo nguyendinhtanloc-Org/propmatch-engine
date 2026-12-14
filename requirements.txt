@@ -6,6 +6,7 @@ pyarrow==19.0.1
 fsspec==2025.2.0
 s3fs==2025.2.0
 boto3==1.39.0
+pyiceberg==0.9.0
 
 # GeoParquet & Spatial
 geopandas==1.0.1
@@ -33,6 +34,10 @@ ipywidgets==8.1.7
 folium==0.19.4
 matplotlib==3.10.1
 seaborn==0.13.2
+
+# Orchestration (v5.0)
+dagster==1.10.6
+dagster-webserver==1.10.6
 
 # Testing
 pytest==8.3.5
