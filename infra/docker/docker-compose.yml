@@ -17,12 +17,32 @@ services:
       interval: 5s
       retries: 10
 
+  redpanda:
+    image: redpandadata/redpanda:v24.3.6
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+      - --mode dev-container
+    ports:
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 5s
+      retries: 15
+
   etl:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.etl
     env_file:
       - ../../.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
     volumes:
       - ../../src:/app/src
       - ../../data:/app/data
@@ -30,8 +50,11 @@ services:
       - ../../reports:/app/reports
       - ../../config:/app/config
       - ../../tests:/app/tests
+      - ../../backups:/app/backups
     depends_on:
       minio:
+        condition: service_healthy
+      redpanda:
         condition: service_healthy
     command: ["sleep", "infinity"]
 
@@ -41,6 +64,8 @@ services:
       dockerfile: infra/docker/Dockerfile.dbt
     env_file:
       - ../../.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
     volumes:
       - ../../dbt:/app/dbt
       - ../../data:/app/data

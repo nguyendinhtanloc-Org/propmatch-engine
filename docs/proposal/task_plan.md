@@ -114,16 +114,16 @@ Lấy mẫu 200 tin / sàn, đếm coverage:
 Mục tiêu: Chống mất dữ liệu Raw khi lỗi Docker volume và xử lý an toàn nhiều luồng producer đổ dữ liệu song song.
 
 ### Raw Versioning & Host Cold Backup
-- [ ] Bật **MinIO Bucket Versioning** trong `ensure_bucket_exists()` (`put_bucket_versioning`) cho bucket `propmatch`
-- [ ] Chuẩn hoá đường dẫn Raw append-only theo partition: `raw/source={source}/dt={YYYY-MM-DD}/batch_{uuid}.jsonl` (tương thích ngược với file `raw/*.jsonl` cũ)
-- [ ] Viết module `src/propmatch/common/backup.py` (CLI `--backup` / `--restore`): đồng bộ toàn bộ `s3://propmatch/raw/` ra thư mục host `./backups/raw/` (ngoài Docker volume `minio_data`, thêm `backups/` vào `.gitignore`)
-- [ ] Test Disaster Recovery: backup `raw/` -> xoá trắng dữ liệu trong MinIO -> restore từ `./backups/raw/` -> checksum SHA-256 khớp 100%
+- [x] Bật **MinIO Bucket Versioning** trong `ensure_bucket_exists()` (`put_bucket_versioning`) cho bucket `propmatch`
+- [x] Chuẩn hoá đường dẫn Raw append-only theo partition: `raw/source={source}/dt={YYYY-MM-DD}/batch_{uuid}.jsonl` (tương thích ngược với file `raw/*.jsonl` cũ)
+- [x] Viết module `src/propmatch/common/backup.py` (CLI `--backup` / `--restore`): đồng bộ toàn bộ `s3://propmatch/raw/` ra thư mục host `./backups/raw/` (ngoài Docker volume `minio_data`, thêm `backups/` vào `.gitignore`)
+- [x] Test Disaster Recovery: backup `raw/` -> xoá trắng dữ liệu trong MinIO -> restore từ `./backups/raw/` -> checksum SHA-256 khớp 100%
 
 ### Multi-Stream Ingestion với Redpanda (Kafka-compatible)
-- [ ] Thêm service `redpanda` (single-node nhẹ, không ZooKeeper) vào `infra/docker/docker-compose.yml` + topic `listings.raw` và `listings.dlq`
-- [ ] Viết `src/propmatch/ingest/queue.py` (Producer đẩy sự kiện có `event_id` + `source_name`, Consumer đọc micro-batch ghi append-only lên MinIO Raw)
-- [ ] Nối `crawler.py` (Chợ Tốt, Mogi) và `seed.py` đẩy qua Redpanda (có cờ `--direct` làm fallback offline khi debug)
-- [ ] Test đa luồng (Concurrency Test): chạy 2–3 producer đẩy đồng thời vào `listings.raw` -> consumer ghi đầy đủ, không mất tin, không ghi đè file
+- [x] Thêm service `redpanda` (single-node nhẹ, không ZooKeeper) vào `infra/docker/docker-compose.yml` + topic `listings.raw` và `listings.dlq`
+- [x] Viết `src/propmatch/ingest/queue.py` (Producer đẩy sự kiện có `event_id` + `source_name`, Consumer đọc micro-batch ghi append-only lên MinIO Raw)
+- [x] Nối `crawler.py` (Chợ Tốt, Mogi) và `seed.py` đẩy qua Redpanda (có cờ `--direct` làm fallback offline khi debug)
+- [x] Test đa luồng (Concurrency Test): chạy 2–3 producer đẩy đồng thời vào `listings.raw` -> consumer ghi đầy đủ, không mất tin, không ghi đè file
 
 **GATE:** Multi-stream producer/consumer chạy đồng thời không mất tin; backup/restore `./backups/raw/` khôi phục 100% checksum.
 *Bằng chứng:* `tests/integration/test_raw_backup_and_redpanda.py` pass + `reports/week6_ingestion_audit.json`.

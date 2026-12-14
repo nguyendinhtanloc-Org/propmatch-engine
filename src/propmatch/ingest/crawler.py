@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import random
 import time
@@ -7,10 +7,13 @@ import time
 import httpx
 
 from propmatch.common.config import get_settings
-from propmatch.common.s3 import ensure_bucket_exists, put_object
+from propmatch.common.s3 import ensure_bucket_exists, make_raw_batch_key, put_object
 from propmatch.ingest.checkpoint import load_checkpoint, save_checkpoint
 from propmatch.ingest.parsers.chotot import parse_chotot_ad
 from propmatch.ingest.parsers.mogi import parse_mogi_page
+from propmatch.ingest.queue import publish_listings
+
+logger = logging.getLogger("propmatch.ingest.crawler")
 
 
 def _load_user_agents(path: str) -> list[str]:
@@ -54,7 +57,7 @@ SOURCES = {
 }
 
 
-def crawl_source(source: str, max_pages: int = 3, resume: bool = True) -> dict:
+def crawl_source(source: str, max_pages: int = 3, resume: bool = True, use_queue: bool = True) -> dict:
     """Crawl 1 nguồn theo trang, lưu checkpoint atomic sau mỗi trang và đẩy raw JSONL lên MinIO."""
     if source not in SOURCES:
         raise ValueError(f"Unsupported source: {source}. Choose from {list(SOURCES)}")
@@ -77,17 +80,29 @@ def crawl_source(source: str, max_pages: int = 3, resume: bool = True) -> dict:
             time.sleep(s.crawl_rate_limit_seconds)
 
     raw_key = None
+    published = 0
+    fallback_direct = False
+
     if batch:
-        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        raw_key = f"raw/{source}/crawl_{date_str}_p{start_page}-{max_pages - 1}.jsonl"
-        body = "\n".join(json.dumps(r, ensure_ascii=False) for r in batch) + "\n"
-        ensure_bucket_exists()
-        put_object(raw_key, body)
+        if use_queue:
+            try:
+                pub = publish_listings(source, batch)
+                published = pub["n_published"]
+            except Exception as exc:
+                logger.warning("Redpanda publish failed for %s (%s); falling back to direct MinIO write", source, exc)
+                fallback_direct = True
+        if not use_queue or fallback_direct:
+            raw_key = make_raw_batch_key(source)
+            body = "\n".join(json.dumps(r, ensure_ascii=False) for r in batch) + "\n"
+            ensure_bucket_exists()
+            put_object(raw_key, body)
 
     return {
         "source": source,
         "start_page": start_page,
         "max_pages": max_pages,
         "n_new": len(batch),
+        "n_published": published,
         "raw_key": raw_key,
+        "fallback_direct": fallback_direct,
     }

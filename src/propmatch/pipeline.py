@@ -4,15 +4,22 @@ import logging
 
 from propmatch.common.logging import setup_logging
 from propmatch.ingest.crawler import SOURCES, crawl_source
+from propmatch.ingest.queue import consume_to_raw
 from propmatch.silver.writer import build_silver_from_raw
 from propmatch.er.gold_writer import build_gold_from_silver
+
 
 logger = logging.getLogger("propmatch.pipeline")
 
 
-def run_raw(source: str, max_pages: int, resume: bool) -> list[dict]:
+def run_raw(source: str, max_pages: int, resume: bool, use_queue: bool = True) -> dict:
     targets = list(SOURCES) if source == "all" else [source]
-    return [crawl_source(src, max_pages=max_pages, resume=resume) for src in targets]
+    crawl_results = [crawl_source(src, max_pages=max_pages, resume=resume, use_queue=use_queue) for src in targets]
+    out: dict = {"crawlers": crawl_results}
+    if use_queue:
+        out["queue_sink"] = consume_to_raw()
+    
+    return out
 
 
 def main() -> None:

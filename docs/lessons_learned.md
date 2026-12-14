@@ -1,6 +1,6 @@
 # Engineering Troubleshooting & Lessons Learned (`propmatch-engine`)
 
-Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** trong quá trình xây dựng hệ thống (Tuần 1 → Tuần 5), kèm nguyên nhân gốc, tác động và cách khắc phục để tránh lặp lại và làm tư liệu bảo vệ đồ án.
+Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** trong quá trình xây dựng hệ thống (Tuần 1 → Tuần 6), kèm nguyên nhân gốc, tác động và cách khắc phục để tránh lặp lại và làm tư liệu bảo vệ đồ án.
 
 ---
 
@@ -116,5 +116,22 @@ Tài liệu tổng hợp **các lỗi và cạm bẫy thực tế đã gặp** t
 
 ---
 
-*Cập nhật lần cuối: `2026-12-13` (Hoàn tất Tuần 5). Tiếp tục bổ sung khi sang Tuần 6–8.*
+## 4. Multi-Stream Ingestion (Redpanda / Kafka) & Backup
+
+### 4.1 `NotLeaderForPartitionError` + `retries=0` gây mất 40/60 tin âm thầm khi 3 producer chạy song song
+- **Giai đoạn**: Tuần 6 (`ingest/queue.py` — phát hiện trực tiếp nhờ integration test đa luồng `test_raw_backup_and_redpanda.py`).
+- **Biểu hiện**: 3 thread đẩy song song 60 tin vào topic vừa tạo (`3 partitions`), nhưng `consume_to_raw()` chỉ nhận được `20/60` tin; log hiện `[Error 6] NotLeaderForPartitionError`.
+- **Nguyên nhân**:
+  1. `admin.create_topics()` trong Kafka/Redpanda là bất đồng bộ — trả `OK` ngay nhưng cần ~20–100ms chạy ngầm Raft để kích hoạt Leader cho từng partition.
+  2. `KafkaProducer` trong `kafka-python-ng` có mặc định `retries=0`, gặp lỗi tạm thời là bỏ gói tin luôn.
+  3. `producer.flush()` **không ném exception** khi message gửi thất bại, gây **Silent Data Loss**.
+- **Khắc phục (3 lớp phòng vệ)**:
+  1. Cấu hình `acks="all"`, `retries=5`, `retry_backoff_ms=200`, `max_in_flight_requests_per_connection=1` (giữ thứ tự FIFO tuyệt đối kể cả khi retry) và bắt buộc gọi `fut.get(timeout=10)` trên từng `Future` cho **cả producer chính lẫn `dlq_producer`**.
+  2. Thêm cơ chế fallback trong `crawler.py`: nếu Redpanda sập hẳn sau khi retry hết, tự động ghi thẳng sang MinIO (`make_raw_batch_key`) kèm cảnh báo `WARNING` để không mất dữ liệu đã cào.
+  3. Kết hợp MinIO Bucket Versioning + Host Cold Backup `./backups/raw/` (`common/backup.py`) tách rời Docker volume `minio_data`.
+- **Nguyên tắc tránh lặp**: Không bao giờ để `KafkaProducer` ở cấu hình mặc định `retries=0` và không bao giờ tin tưởng `producer.flush()` mà không gọi `future.get()`.
+
+---
+
+*Cập nhật lần cuối: `2026-12-14` (Tuần 6). Tiếp tục bổ sung khi sang Tuần 7–10.*
 

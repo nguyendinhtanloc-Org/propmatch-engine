@@ -244,3 +244,5 @@ dbt/dbt_packages/
 logs/
 
 .agents/skills
+
+backups/

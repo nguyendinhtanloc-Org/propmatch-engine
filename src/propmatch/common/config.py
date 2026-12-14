@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     s3_bucket: str = "propmatch"
     aws_region: str = "us-east-1"
 
+    # Redpanda / Kafka Event Buffer (v5.0)
+    kafka_bootstrap_servers: str = "redpanda:9092"
+    kafka_topic_raw: str = "listings.raw"
+    kafka_topic_dlq: str = "listings.dlq"
+
     # Crawler Settings
     crawl_rate_limit_seconds: float = 2.0
     crawl_max_retries: int = 3

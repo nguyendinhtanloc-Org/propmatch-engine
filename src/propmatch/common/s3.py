@@ -1,4 +1,6 @@
+from datetime import datetime, timedelta, timezone
 import json
+import logging
 import uuid
 from typing import Any
 
@@ -8,7 +10,8 @@ from botocore.exceptions import ClientError
 from .config import get_settings
 
 _client = None
-
+logger = logging.getLogger("propmatch.common.s3")
+VN_TZ = timezone(timedelta(hours=7))
 
 def get_s3_client():
     global _client
@@ -25,24 +28,30 @@ def get_s3_client():
 
 
 def ensure_bucket_exists(bucket_name: str | None = None) -> None:
-    """Kiểm tra và tạo bucket nếu chưa tồn tại."""
+    """Kiểm tra, tạo bucket nếu chưa tồn tại và bật Bucket Versioning."""
     settings = get_settings()
     bucket = bucket_name or settings.s3_bucket
     client = get_s3_client()
 
     try:
         client.head_bucket(Bucket=bucket)
-        return
-
     except ClientError as e:
-        status_code = e.response.get("ResponseMetadata", {}).get(
-            "HTTPStatusCode"
-        )
-
+        status_code = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
         if status_code != 404:
             raise
+        client.create_bucket(Bucket=bucket)
 
-    client.create_bucket(Bucket=bucket)
+    try:
+        client.put_bucket_versioning(
+            Bucket=bucket,
+            VersioningConfiguration={"Status": "Enabled"},
+        )
+    except ClientError as e:
+        code = e.response.get("Error", {}).get("Code", "")
+        if code in ("NotImplemented", "XNotImplemented"):
+            logger.warning("Bucket versioning not supported on this MinIO mode: %s", code)
+        else:
+            raise
 
 
 def put_object(key: str, body: bytes | str) -> None:
@@ -91,3 +100,9 @@ def list_objects(prefix: str) -> list[str]:
             for obj in page["Contents"]:
                 keys.append(obj["Key"])
     return keys
+
+def make_raw_batch_key(source: str, dt: datetime | None = None) -> str:
+    """Tạo key Raw append-only theo partition ngày nghiệp vụ VN (UTC+7), không bao giờ ghi đè nhau."""
+    ts = dt.astimezone(VN_TZ) if dt is not None else datetime.now(VN_TZ)
+    date_str = ts.strftime("%Y-%m-%d")
+    return f"raw/source={source}/dt={date_str}/batch_{uuid.uuid4().hex[:12]}.jsonl"
